@@ -1,0 +1,45 @@
+# Diferenças em relação ao manifest oficial:
+# - senha do banco via Secret (envFrom), não ConfigMap
+# - métricas Prometheus habilitadas (/actuator/prometheus na 8080)
+# - requests/limits e heap proporcional ao limite do container
+# - imagePullPolicy IfNotPresent (tag fixa; evita pull a cada restart e rate limit do Docker Hub)
+# - securityContext compatível com Pod Security "restricted"
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: tb-node
+spec:
+  template:
+    spec:
+      securityContext:
+        runAsUser: 799
+        runAsGroup: 799
+        runAsNonRoot: true
+        fsGroup: 799
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: tb-node-db-config
+            - secretRef:
+                name: tb-node-db-secret
+          env:
+            - name: METRICS_ENABLED
+              value: "true"
+            - name: METRICS_ENDPOINTS_EXPOSE
+              value: "prometheus"
+            - name: JAVA_OPTS
+              value: "-XX:MaxRAMPercentage=70"
+          resources:
+            requests:
+              cpu: "1"
+              memory: 3Gi
+            limits:
+              memory: 4Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

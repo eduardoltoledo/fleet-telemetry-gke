@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tb-db-setup
+  labels:
+    app: tb-db-setup # liberado pela NetworkPolicy tb-db-egress
+spec:
+  securityContext:
+    runAsUser: 799
+    runAsGroup: 799
+    runAsNonRoot: true
+    fsGroup: 799
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: tb-db-setup
+      imagePullPolicy: IfNotPresent
+      envFrom:
+        - configMapRef:
+            name: tb-node-db-config
+        - secretRef:
+            name: tb-node-db-secret
+      resources:
+        requests:
+          cpu: 500m
+          memory: 2Gi
+        limits:
+          memory: 3Gi
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]

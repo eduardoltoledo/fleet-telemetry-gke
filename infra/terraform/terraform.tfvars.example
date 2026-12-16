@@ -1,0 +1,4 @@
+# Copie para terraform.tfvars (ignorado pelo git). Os scripts já exportam TF_VAR_*.
+project_id       = "seu-projeto-123456"
+authorized_cidrs = ["203.0.113.10/32"]
+# db_password vem de TF_VAR_db_password (Secret Manager), nunca deste arquivo.

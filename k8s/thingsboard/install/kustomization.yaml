@@ -1,0 +1,8 @@
+# Pod temporário de instalação do schema (equivalente ao k8s-install-tb.sh oficial, sem --loadDemo).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: thingsboard
+resources:
+  - database-setup.yml # cópia sem alterações do oficial (gcp/monolith)
+patches:
+  - path: patch-pod.yaml

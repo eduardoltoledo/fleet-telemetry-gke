@@ -1,0 +1,111 @@
+# Namespace thingsboard: nega tudo e libera só os fluxos do diagrama.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  labels:
+    tb-config: "true"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  labels:
+    tb-config: "true"
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tb-node-ingress
+  labels:
+    tb-config: "true"
+spec:
+  podSelector:
+    matchLabels:
+      app: tb-node
+  policyTypes: [Ingress]
+  ingress:
+    # Load balancer do Google (proxies e health checks) chega direto no pod via NEG.
+    - from:
+        - ipBlock: { cidr: 35.191.0.0/16 }
+        - ipBlock: { cidr: 130.211.0.0/22 }
+      ports:
+        - { protocol: TCP, port: 8080 }
+    # Prometheus (scrape) e blackbox (probe MQTT).
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - { protocol: TCP, port: 8080 }
+        - { protocol: TCP, port: 1883 }
+    # Simulador: telemetria (MQTT) e provisionamento (REST).
+    - from:
+        - podSelector:
+            matchLabels:
+              app: fleet-simulator
+      ports:
+        - { protocol: TCP, port: 1883 }
+        - { protocol: TCP, port: 8080 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tb-db-egress
+  labels:
+    tb-config: "true"
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [tb-node, tb-db-setup] }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: ${PSA_CIDR} # faixa privada do Cloud SQL (output do Terraform)
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fleet-simulator
+  labels:
+    tb-config: "true"
+spec:
+  podSelector:
+    matchLabels:
+      app: fleet-simulator
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - { protocol: TCP, port: 8000 }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: tb-node
+      ports:
+        - { protocol: TCP, port: 1883 }
+        - { protocol: TCP, port: 8080 }

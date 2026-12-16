@@ -1,0 +1,109 @@
+# Alertas de PLATAFORMA (quem age: time de infraestrutura).
+# Alarmes de NEGÓCIO (superaquecimento, combustível, sem sinal) ficam no ThingsBoard.
+# ${RUNBOOK_URL} via envsubst (URL do docs/runbook.md no GitHub).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: fleet-telemetry
+  namespace: monitoring
+spec:
+  groups:
+    - name: thingsboard.availability
+      rules:
+        - alert: ThingsBoardDown
+          expr: up{namespace="thingsboard", service="tb-node"} == 0 or absent(up{namespace="thingsboard", service="tb-node"})
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: ThingsBoard fora do ar (scrape falhando)
+            runbook_url: ${RUNBOOK_URL}#thingsboarddown
+        - alert: UIProbeFailing
+          expr: probe_success{job="blackbox-https"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: UI pública não responde 200 pelo load balancer
+            runbook_url: ${RUNBOOK_URL}#uiprobefailing
+        - alert: MqttEndpointDown
+          expr: probe_success{job="blackbox-mqtt"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: Porta MQTT 1883 não aceita conexões
+            runbook_url: ${RUNBOOK_URL}#mqttendpointdown
+        - alert: HttpErrorRateHigh
+          expr: |
+            sum(rate(http_server_requests_seconds_count{namespace="thingsboard", status=~"5.."}[5m]))
+              / sum(rate(http_server_requests_seconds_count{namespace="thingsboard"}[5m])) > 0.05
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Mais de 5% das requisições HTTP com erro 5xx
+            runbook_url: ${RUNBOOK_URL}#httperrorratehigh
+    - name: thingsboard.ingestion
+      rules:
+        - alert: TelemetryIngestionStopped
+          expr: sum(rate(sim_messages_sent_total{result="ok"}[5m])) == 0 or absent(sim_messages_sent_total)
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Nenhuma telemetria publicada com sucesso nos últimos 5 min
+            runbook_url: ${RUNBOOK_URL}#telemetryingestionstopped
+        - alert: RuleEngineFailures
+          expr: sum(rate(ruleEngine_Main_total{statsName="failedMsgs"}[5m])) > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Rule engine do ThingsBoard falhando ao processar mensagens
+            runbook_url: ${RUNBOOK_URL}#ruleenginefailures
+        - alert: TelemetryPublishErrors
+          expr: sum(rate(sim_messages_sent_total{result="error"}[5m])) / sum(rate(sim_messages_sent_total[5m])) > 0.1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Mais de 10% das publicações MQTT falhando
+            runbook_url: ${RUNBOOK_URL}#telemetrypublisherrors
+    - name: thingsboard.resources
+      rules:
+        - alert: JvmHeapHigh
+          expr: |
+            sum by (pod) (jvm_memory_used_bytes{namespace="thingsboard", area="heap"})
+              / sum by (pod) (jvm_memory_max_bytes{namespace="thingsboard", area="heap"} > 0) > 0.85
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Heap da JVM acima de 85% em {{ $labels.pod }}
+            runbook_url: ${RUNBOOK_URL}#jvmheaphigh
+        - alert: PodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace=~"thingsboard|monitoring|logging"}[15m]) > 2
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} reiniciou mais de 2 vezes em 15 min"
+            runbook_url: ${RUNBOOK_URL}#podrestarting
+    - name: postgres
+      rules:
+        - alert: PostgresDown
+          expr: pg_up == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: Exporter não consegue conectar no Cloud SQL
+            runbook_url: ${RUNBOOK_URL}#postgresdown
+        - alert: PostgresConnectionsHigh
+          expr: sum(pg_stat_activity_count) / max(pg_settings_max_connections) > 0.8
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Mais de 80% das conexões do PostgreSQL em uso
+            runbook_url: ${RUNBOOK_URL}#postgresconnectionshigh

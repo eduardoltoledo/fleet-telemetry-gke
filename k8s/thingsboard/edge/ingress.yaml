@@ -1,0 +1,36 @@
+# Aplicado só DEPOIS de trocar a senha do sysadmin (scripts/50-edge.sh).
+# ${TB_DOMAIN} e ${TB_IP_NAME} via envsubst. Sem domínio próprio: <ip-com-tracos>.sslip.io.
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: tb-cert
+  namespace: thingsboard
+spec:
+  domains:
+    - ${TB_DOMAIN}
+---
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata:
+  name: tb-frontend
+  namespace: thingsboard
+spec:
+  redirectToHttps:
+    enabled: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tb-https
+  namespace: thingsboard
+  annotations:
+    kubernetes.io/ingress.class: "gce"
+    kubernetes.io/ingress.global-static-ip-name: ${TB_IP_NAME}
+    networking.gke.io/managed-certificates: tb-cert
+    networking.gke.io/v1beta1.FrontendConfig: tb-frontend
+spec:
+  defaultBackend:
+    service:
+      name: tb-node
+      port:
+        number: 8080

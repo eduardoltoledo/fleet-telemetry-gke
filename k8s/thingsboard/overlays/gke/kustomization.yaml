@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: thingsboard
+
+resources:
+  - ../../base
+  - tb-node-db-configmap.yaml # sem senha; ${DB_PRIVATE_IP} via envsubst no script
+  - tb-mqtt-service.yaml
+  - backendconfig.yaml
+  - networkpolicy.yaml
+
+patches:
+  - path: patch-statefulset.yaml
+  - path: patch-service.yaml
+  - path: patch-configmap-label.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: fleet-telemetry

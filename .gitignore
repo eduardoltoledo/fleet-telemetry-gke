@@ -1,0 +1,24 @@
+# Terraform: state e variáveis podem conter dados sensíveis e IDs de projeto
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+tfplan
+crash.log
+backend.hcl
+
+# Kubernetes / credenciais
+kubeconfig*
+*.kubeconfig
+tokens.json
+secrets/
+.env
+.env.*
+
+# Python
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+.venv/

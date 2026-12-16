@@ -1,0 +1,15 @@
+# MQTT só dentro do cluster (decisão D10). Dispositivos externos exigiriam 8883 com TLS.
+apiVersion: v1
+kind: Service
+metadata:
+  name: tb-mqtt
+  labels:
+    app: tb-mqtt
+spec:
+  type: ClusterIP
+  selector:
+    app: tb-node
+  ports:
+    - name: mqtt
+      port: 1883
+      targetPort: 1883

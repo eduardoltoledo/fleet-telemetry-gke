@@ -1,0 +1,30 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: tb-node
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [thingsboard]
+  selector:
+    matchLabels:
+      app: tb-node
+  endpoints:
+    - port: http
+      path: /actuator/prometheus
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: fleet-simulator
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [thingsboard]
+  selector:
+    matchLabels:
+      app: fleet-simulator
+  endpoints:
+    - port: metrics
+      interval: 30s

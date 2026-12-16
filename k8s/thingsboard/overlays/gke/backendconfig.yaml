@@ -1,0 +1,18 @@
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: tb-node-backendconfig
+  labels:
+    tb-config: "true"
+spec:
+  # Cloud Armor criado pelo Terraform (nega /actuator na borda).
+  securityPolicy:
+    name: ${ARMOR_POLICY}
+  # A UI usa WebSocket para atualizar dashboards; o timeout padrão (30 s) derrubaria a conexão.
+  timeoutSec: 3600
+  healthCheck:
+    type: HTTP
+    requestPath: /login
+    port: 8080
+    checkIntervalSec: 15
+    timeoutSec: 5

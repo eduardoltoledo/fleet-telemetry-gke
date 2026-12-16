@@ -1,0 +1,124 @@
+# CI: valida IaC e manifests, varre segredos e vulnerabilidades, publica a imagem do simulador.
+# Supply chain: toda Action fixada por SHA de commit (tags são mutáveis; ver incidente
+# do trivy-action em 03/2026, CVE-2026-33634). Permissões mínimas por job.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "~1.11"
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+
+  manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Render (valores fictícios no lugar das variáveis de ambiente)
+        run: |
+          export DB_PRIVATE_IP=10.0.0.10 PSA_CIDR=10.0.0.0/16 ARMOR_POLICY=fleet-tb-armor \
+                 TB_DOMAIN=example.sslip.io TB_IP_NAME=fleet-tb-ip SIM_IMAGE=ghcr.io/x/y:z \
+                 RUNBOOK_URL=https://example.com/runbook.md
+          mkdir -p /tmp/out
+          kubectl kustomize k8s/thingsboard/overlays/gke | envsubst > /tmp/out/thingsboard.yaml
+          kubectl kustomize k8s/thingsboard/install > /tmp/out/install.yaml
+          kubectl kustomize observability/dashboards > /tmp/out/dashboards.yaml
+          envsubst < k8s/thingsboard/edge/ingress.yaml > /tmp/out/edge.yaml
+          envsubst < k8s/simulator/deployment.yaml > /tmp/out/simulator.yaml
+          envsubst < observability/rules.yaml > /tmp/out/rules.yaml
+          envsubst < observability/probes.yaml > /tmp/out/probes.yaml
+          cp k8s/namespaces.yaml observability/servicemonitors.yaml /tmp/out/
+      - name: kubeconform
+        run: |
+          docker run --rm -v /tmp/out:/out ghcr.io/yannh/kubeconform:v0.8.0 \
+            -strict -summary -ignore-missing-schemas -kubernetes-version 1.33.0 /out
+
+  simulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Lint e testes
+        run: |
+          python3 -m pip install -q -r simulator/requirements.txt ruff pytest
+          ruff check simulator
+          python3 -m pytest -q simulator
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks varre o histórico inteiro
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Trivy IaC (Terraform e manifests) - relatório
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          version: v0.77.0
+          exit-code: "0"
+          severity: HIGH,CRITICAL
+      - name: Trivy imagem de terceiro (thingsboard/tb-node) - relatório
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: thingsboard/tb-node:4.3.1.9
+          version: v0.77.0
+          exit-code: "0" # imagem de terceiro: triagem em docs/security.md
+          severity: CRITICAL
+          ignore-unfixed: true
+
+  image:
+    needs: [simulator, security]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build local
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: simulator
+          load: true
+          tags: fleet-simulator:ci
+      - name: Trivy na imagem do simulador (bloqueia CRITICAL com correção)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: fleet-simulator:ci
+          version: v0.77.0
+          exit-code: "1"
+          severity: CRITICAL
+          ignore-unfixed: true
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: simulator
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/fleet-simulator:latest
+            ghcr.io/${{ github.repository_owner }}/fleet-simulator:${{ github.sha }}

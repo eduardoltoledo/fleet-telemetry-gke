@@ -1,0 +1,79 @@
+# ${SIM_IMAGE} via envsubst (ghcr.io/<usuario>/fleet-simulator:<sha>).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleet-simulator
+  namespace: thingsboard
+  labels:
+    app: fleet-simulator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fleet-simulator
+  template:
+    metadata:
+      labels:
+        app: fleet-simulator
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: simulator
+          image: ${SIM_IMAGE}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: TB_MQTT_HOST
+              value: tb-mqtt.thingsboard.svc.cluster.local
+            - name: PUBLISH_INTERVAL
+              value: "5"
+            - name: SCENARIOS
+              value: "CAM-07:overheat:300:300,CAM-12:fuel_drop:480:240,CAM-03:silent:600:180"
+            - name: SCENARIO_PERIOD
+              value: "1800"
+          ports:
+            - name: metrics
+              containerPort: 8000
+          volumeMounts:
+            - name: tokens
+              mountPath: /etc/fleet
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tokens
+          secret:
+            secretName: sim-device-tokens
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleet-simulator
+  namespace: thingsboard
+  labels:
+    app: fleet-simulator
+spec:
+  selector:
+    app: fleet-simulator
+  ports:
+    - name: metrics
+      port: 8000
+      targetPort: metrics

@@ -1,0 +1,7 @@
+# Label usada pelo script de instalação para aplicar só as configs antes do schema existir.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tb-node-config
+  labels:
+    tb-config: "true"

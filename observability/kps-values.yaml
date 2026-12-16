@@ -1,0 +1,92 @@
+# kube-prometheus-stack no GKE Standard. Versão fixada no script (KPS_VERSION).
+fullnameOverride: kps
+
+# Control plane é gerenciado pelo Google: esses alvos não são alcançáveis.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+# Dataplane V2 (eBPF) não usa kube-proxy.
+kubeProxy:
+  enabled: false
+# GKE usa kube-dns.
+coreDns:
+  enabled: false
+kubeDns:
+  enabled: true
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    retentionSize: 8GB
+    scrapeInterval: 30s
+    # Sem isso o Prometheus só enxerga ServiceMonitors/Rules com o label do release.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 200m
+        memory: 1Gi
+      limits:
+        memory: 2Gi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 10Gi
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+grafana:
+  admin:
+    existingSecret: grafana-admin # criado pelo script com senha aleatória
+    userKey: admin-user
+    passwordKey: admin-password
+  persistence:
+    enabled: false # dashboards são provisionados como código
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      memory: 384Mi
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      access: proxy
+      url: http://loki.logging.svc.cluster.local:3100
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 128Mi

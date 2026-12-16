@@ -1,0 +1,32 @@
+# ${TB_DOMAIN} via envsubst. Probe HTTPS pelo caminho do usuário (internet -> LB -> pod).
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: tb-ui-https
+  namespace: monitoring
+spec:
+  jobName: blackbox-https
+  interval: 30s
+  module: http_2xx
+  prober:
+    url: blackbox-exporter.monitoring.svc:9115
+  targets:
+    staticConfig:
+      static:
+        - https://${TB_DOMAIN}/login
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: tb-mqtt-tcp
+  namespace: monitoring
+spec:
+  jobName: blackbox-mqtt
+  interval: 30s
+  module: tcp_connect
+  prober:
+    url: blackbox-exporter.monitoring.svc:9115
+  targets:
+    staticConfig:
+      static:
+        - tb-mqtt.thingsboard.svc.cluster.local:1883

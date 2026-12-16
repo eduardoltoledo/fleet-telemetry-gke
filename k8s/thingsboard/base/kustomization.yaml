@@ -1,0 +1,8 @@
+# Cópia sem alterações dos manifests oficiais:
+# github.com/thingsboard/thingsboard-ce-k8s, branch release-4.3.1.9, gcp/monolith
+# Todas as mudanças ficam em ../overlays/gke (patches), para o diff com o oficial ser explícito.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - tb-node.yml
+  - tb-node-configmap.yml

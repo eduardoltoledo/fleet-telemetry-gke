@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: tb-node
+  labels:
+    app: tb-node # o ServiceMonitor seleciona por label; o Service oficial não tem nenhuma
+  annotations:
+    # NEG explícito: LB direto nos pods (com NetworkPolicy o default pode não ser NEG).
+    cloud.google.com/neg: '{"ingress": true}'
+    cloud.google.com/backend-config: '{"default": "tb-node-backendconfig"}'
