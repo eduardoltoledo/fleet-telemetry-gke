@@ -41,10 +41,21 @@ Política: a imagem própria (simulador) quebra o pipeline se tiver CVE CRITICAL
 
 | Alvo | Resultado | Ação |
 | --- | --- | --- |
-| `thingsboard/tb-node:4.3.1.9` (Debian 13.8) | 0 CRITICAL com correção nos pacotes do SO | Acompanhar os patches da linha 4.3 LTS |
+| `thingsboard/tb-node:4.3.1.9` (Debian 13.8) | 0 CRITICAL, 11 HIGH com correção, todos em pacotes do SO | Triagem abaixo |
 | `fleet-simulator` | 0 CRITICAL | Gate ativo no CI |
 | Terraform | Cloud SQL sem TLS obrigatório (GCP-0015, HIGH) | Corrigido: `ssl_mode = ENCRYPTED_ONLY` |
-| Manifests | Rootfs gravável no tb-node (KSV-0014, HIGH) | Corrigido: `readOnlyRootFilesystem` + emptyDir em `/tmp` e `/home/thingsboard` |
+| Manifests renderizados | Rootfs gravável no tb-node (KSV-0014, HIGH) na primeira varredura | Corrigido; a varredura atual não aponta HIGH nem CRITICAL |
+
+Triagem dos HIGH do `tb-node` (pacotes do Debian com versão corrigida já publicada):
+
+| Pacote | Tipo | Exposição aqui |
+| --- | --- | --- |
+| glibc (`libc-bin`) | escalação de privilégio em binários setuid | Baixa: container não-root, `allowPrivilegeEscalation: false`, `drop ALL`, rootfs somente leitura |
+| openssl (`libssl3t64`, `openssl`) | DoS em QUIC | Baixa: a aplicação não serve QUIC e o TLS de fora termina no LB do Google |
+| zstd (`libzstd1`) | leitura de memória não inicializada | Baixa: sem entrada externa comprimida chegando nesse caminho |
+| shadow-utils (`login.defs`) | escalação via AccountsService | Não se aplica: não há AccountsService no container |
+
+Nenhum é explorável a partir do que está exposto, então aceitei até a próxima imagem da 4.3 LTS. Se precisasse corrigir antes, faria uma imagem derivada (`FROM thingsboard/tb-node:4.3.1.9` + `apt-get upgrade`) no Cloud Build, com o mesmo gate do simulador.
 
 Na primeira versão do CI, o Trivy olhava os manifests oficiais sem os meus patches e acusava falhas que não chegavam ao cluster. Agora ele varre os manifests já renderizados.
 
