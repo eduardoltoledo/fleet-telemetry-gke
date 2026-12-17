@@ -8,6 +8,7 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: tb-node
+  namespace: thingsboard
 spec:
   template:
     spec:
