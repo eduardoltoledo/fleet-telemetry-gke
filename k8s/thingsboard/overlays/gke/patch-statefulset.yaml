@@ -1,9 +1,6 @@
-# Diferenças em relação ao manifest oficial:
-# - senha do banco via Secret (envFrom), não ConfigMap
-# - métricas Prometheus habilitadas (/actuator/prometheus na 8080)
-# - requests/limits e heap proporcional ao limite do container
-# - imagePullPolicy IfNotPresent (tag fixa; evita pull a cada restart e rate limit do Docker Hub)
-# - securityContext compatível com Pod Security "restricted"
+# Ajustes sobre o manifest oficial: senha via Secret, métricas, recursos e hardening.
+# Rootfs somente leitura: a app escreve em /tmp, /var/log/thingsboard e /home/thingsboard
+# (RocksDB local do 4.3), todos em emptyDir.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -42,5 +39,18 @@ spec:
               memory: 4Gi
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: home
+              mountPath: /home/thingsboard
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi
+        - name: home
+          emptyDir:
+            sizeLimit: 2Gi

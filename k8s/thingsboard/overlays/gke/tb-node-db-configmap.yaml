@@ -1,5 +1,5 @@
 # Substitui o tb-node-db-configmap.yml oficial, que trazia a senha em texto claro.
-# A senha vem do Secret tb-node-db-secret (criado por scripts/sync-secrets.sh a partir do Secret Manager).
+# A senha vem do Secret tb-node-db-secret (scripts/20-cluster-base.sh).
 apiVersion: v1
 kind: ConfigMap
 metadata:

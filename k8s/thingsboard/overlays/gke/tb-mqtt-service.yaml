@@ -1,4 +1,4 @@
-# MQTT só dentro do cluster (decisão D10). Dispositivos externos exigiriam 8883 com TLS.
+# MQTT só dentro do cluster. Device externo pediria a 8883 com TLS.
 apiVersion: v1
 kind: Service
 metadata:

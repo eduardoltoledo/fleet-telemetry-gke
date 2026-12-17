@@ -22,7 +22,7 @@ resource "google_compute_subnetwork" "gke" {
   }
 }
 
-# Nós sem IP público precisam de NAT para baixar imagens (Docker Hub, GHCR, quay).
+# Nós sem IP público precisam de NAT para baixar imagens (Docker Hub, quay, ghcr).
 resource "google_compute_router" "nat" {
   name    = "${var.prefix}-router"
   region  = var.region

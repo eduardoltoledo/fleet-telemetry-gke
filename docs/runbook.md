@@ -34,6 +34,12 @@ Nenhuma mensagem publicada com sucesso em 5 min.
 Mais de 10% das publicações falhando.
 - Logs do simulador ("conexão recusada" indica token inválido; rode `scripts/60-simulator.sh` de novo).
 
+## IngestionGap
+O ThingsBoard está processando menos do que o simulador publica (perda ou atraso).
+- Compare as duas curvas no painel de ingestão.
+- Logs do tb-node com `WARN`/`ERROR` de transporte; heap e GC no painel da JVM.
+- Fila em memória: um restart do tb-node perde o que estava em trânsito.
+
 ## RuleEngineFailures
 O rule engine do ThingsBoard está falhando mensagens.
 - No Loki: `{app="tb-node"} |= "RuleEngine"`; confira as regras do device profile.

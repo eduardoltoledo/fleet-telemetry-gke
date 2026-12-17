@@ -41,14 +41,14 @@ resource "google_container_cluster" "this" {
     channel = "REGULAR"
   }
 
-  # Sem upgrade de versão/nó até o fim da apresentação.
+  # Sem upgrade de versão ou de nó durante a janela da demo.
   maintenance_policy {
     daily_maintenance_window {
       start_time = "06:00"
     }
     maintenance_exclusion {
       exclusion_name = "demo-freeze"
-      start_time     = "2026-12-16T00:00:00Z"
+      start_time     = var.demo_freeze_start
       end_time       = var.demo_freeze_end
       exclusion_options {
         scope = "NO_MINOR_OR_NODE_UPGRADES"

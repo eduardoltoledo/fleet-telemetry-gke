@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# B2: Terraform (VPC, NAT, GKE, Cloud SQL, IP do LB, Cloud Armor) + kubeconfig.
+# Terraform (rede, GKE, Cloud SQL, registry, borda) + kubeconfig.
+# EXTRA_CIDRS='"x.x.x.x/32"' libera outro IP no control plane além do atual.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh
@@ -18,8 +19,7 @@ if [[ "$(printf '%s\n%s\n' "${TF_MIN}" "${TF_CUR}" | sort -V | head -1)" != "${T
 fi
 terraform version | head -1
 
-# Control plane aceita só o IP de onde o script roda (o IP do Cloud Shell muda por sessão:
-# rode de novo este script se o kubectl der timeout).
+# O control plane só aceita o IP de onde o script roda (no Cloud Shell ele muda por sessão).
 MY_IP="$(curl -s https://checkip.amazonaws.com | tr -d '\n')"
 export TF_VAR_project_id="${PROJECT_ID}"
 export TF_VAR_authorized_cidrs="[\"${MY_IP}/32\"${EXTRA_CIDRS:+,${EXTRA_CIDRS}}]"

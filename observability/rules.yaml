@@ -1,6 +1,5 @@
-# Alertas de PLATAFORMA (quem age: time de infraestrutura).
-# Alarmes de NEGÓCIO (superaquecimento, combustível, sem sinal) ficam no ThingsBoard.
-# ${RUNBOOK_URL} via envsubst (URL do docs/runbook.md no GitHub).
+# Alertas de plataforma (quem age é infra). Os de negócio (temperatura, combustível,
+# sem sinal) ficam no ThingsBoard. ${RUNBOOK_URL} entra via envsubst.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -54,6 +53,16 @@ spec:
           annotations:
             summary: Nenhuma telemetria publicada com sucesso nos últimos 5 min
             runbook_url: ${RUNBOOK_URL}#telemetryingestionstopped
+        - alert: IngestionGap
+          expr: |
+            sum(rate(ruleEngine_producer_total{statsName="successfulMsgs"}[10m]))
+              / sum(rate(sim_messages_sent_total{result="ok"}[10m])) < 0.9
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: ThingsBoard processou menos de 90% do que o simulador publicou
+            runbook_url: ${RUNBOOK_URL}#ingestiongap
         - alert: RuleEngineFailures
           expr: sum(rate(ruleEngine_Main_total{statsName="failedMsgs"}[5m])) > 0
           for: 10m

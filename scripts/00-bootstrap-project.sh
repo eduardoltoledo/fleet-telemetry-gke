@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# B1: APIs, bucket do state (versionado) e senha do banco no Secret Manager.
-# Idempotente: pode rodar de novo.
+# APIs, bucket do state e senha do banco no Secret Manager. Idempotente.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh
@@ -9,7 +8,8 @@ log "Habilitando APIs"
 gcloud services enable \
   container.googleapis.com compute.googleapis.com sqladmin.googleapis.com \
   servicenetworking.googleapis.com secretmanager.googleapis.com \
-  cloudresourcemanager.googleapis.com iam.googleapis.com
+  cloudresourcemanager.googleapis.com iam.googleapis.com \
+  artifactregistry.googleapis.com cloudbuild.googleapis.com
 
 log "Bucket do state: gs://${STATE_BUCKET}"
 if ! gcloud storage buckets describe "gs://${STATE_BUCKET}" >/dev/null 2>&1; then

@@ -2,7 +2,7 @@
   "title": "ThingsBoard - Plataforma",
   "uid": "tb-plataforma",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "time": {
     "from": "now-1h",
@@ -122,8 +122,8 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "Latência p95 da API",
-      "description": "Requer percentis/histograma habilitados; o probe é a referência externa",
+      "title": "Latência da API (média e máxima)",
+      "description": "Média = soma/contagem; o Spring não publica histograma por padrão. Probe = tempo visto de fora, pelo LB.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -143,8 +143,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{namespace=\"thingsboard\"}[5m])))",
-          "legendFormat": "p95",
+          "expr": "sum(rate(http_server_requests_seconds_sum{namespace=\"thingsboard\"}[5m])) / sum(rate(http_server_requests_seconds_count{namespace=\"thingsboard\"}[5m]))",
+          "legendFormat": "média",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -152,8 +152,17 @@
         },
         {
           "refId": "B",
+          "expr": "max(http_server_requests_seconds_max{namespace=\"thingsboard\"})",
+          "legendFormat": "máxima",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "C",
           "expr": "max(probe_duration_seconds{job=\"blackbox-https\"})",
-          "legendFormat": "probe",
+          "legendFormat": "probe externo",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -300,7 +309,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum by (statsName) (rate({__name__=~\"ruleEngine_Main_total\",statsName=\"failedMsgs\"}[2m]))",
+          "expr": "sum(rate(ruleEngine_Main_total{statsName=\"failedMsgs\"}[2m]))",
           "legendFormat": "rule engine: falhas",
           "datasource": {
             "type": "prometheus",
@@ -555,7 +564,7 @@
     {
       "id": 16,
       "type": "timeseries",
-      "title": "Conexões",
+      "title": "Conexões no Postgres e pool da aplicação",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -574,8 +583,26 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (state) (pg_stat_activity_count{datname=\"thingsboard\"})",
-          "legendFormat": "{{state}}",
+          "expr": "sum(pg_stat_activity_count{datname=\"thingsboard\"})",
+          "legendFormat": "conexões no banco",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum(hikaricp_connections_active{namespace=\"thingsboard\"})",
+          "legendFormat": "pool ativas",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "sum(hikaricp_connections_pending{namespace=\"thingsboard\"})",
+          "legendFormat": "pool aguardando",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"

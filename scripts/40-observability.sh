@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# B5: kube-prometheus-stack, Loki, Alloy, postgres-exporter, blackbox, alvos, regras e dashboard.
+# Prometheus/Grafana, Loki, Alloy, exporters, alvos, regras e dashboard.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh

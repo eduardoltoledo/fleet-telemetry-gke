@@ -1,10 +1,11 @@
+# Mesmo hardening do tb-node, para o pod de instalação do schema.
 apiVersion: v1
 kind: Pod
 metadata:
   name: tb-db-setup
   namespace: thingsboard
   labels:
-    app: tb-db-setup # liberado pela NetworkPolicy tb-db-egress
+    app: tb-db-setup
 spec:
   securityContext:
     runAsUser: 799
@@ -29,5 +30,16 @@ spec:
           memory: 3Gi
       securityContext:
         allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
         capabilities:
           drop: ["ALL"]
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: home
+          mountPath: /home/thingsboard
+  volumes:
+    - name: tmp
+      emptyDir: {}
+    - name: home
+      emptyDir: {}

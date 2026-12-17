@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Variáveis comuns. Uso: source scripts/env.sh
-# Nada sensível aqui: o ID do projeto vem do gcloud em tempo de execução.
+# Variáveis comuns (source scripts/env.sh). O ID do projeto vem do gcloud.
 set -euo pipefail
 export PATH="$HOME/bin:$PATH" # terraform >= 1.11 instalado pelo 10-infra.sh, se preciso
 
@@ -12,14 +11,11 @@ export TF_DIR="infra/terraform"
 export STATE_BUCKET="${STATE_BUCKET:-${PROJECT_ID}-tfstate}"
 export DB_SECRET_NAME="tb-db-password"
 
-# Repositório público (runbook nos alertas e imagem do simulador no GHCR).
-export GH_OWNER="${GH_OWNER:-eduardoltoledo}"
-export GH_REPO="${GH_REPO:-fleet-telemetry-gke}"
-export RUNBOOK_URL="https://github.com/${GH_OWNER}/${GH_REPO}/blob/main/docs/runbook.md"
-export SIM_IMAGE="${SIM_IMAGE:-ghcr.io/${GH_OWNER}/fleet-simulator:latest}"
+export RUNBOOK_URL="https://github.com/eduardoltoledo/fleet-telemetry-gke/blob/main/docs/runbook.md"
+export SIM_VERSION="${SIM_VERSION:-1.0.0}"
+export SIM_IMAGE="${SIM_IMAGE:-${REGION}-docker.pkg.dev/${PROJECT_ID}/fleet/fleet-simulator:${SIM_VERSION}}"
 
-# Versões dos charts: vazio = mais recente. Depois do 1º install, fixe aqui o que
-# `helm list -A` mostrar e registre em docs/decisions.md.
+# Versões dos charts validadas no cluster.
 export KPS_VERSION="${KPS_VERSION:-96.4.0}"
 export LOKI_VERSION="${LOKI_VERSION:-22.1.1}"
 export ALLOY_VERSION="${ALLOY_VERSION:-1.17.0}"

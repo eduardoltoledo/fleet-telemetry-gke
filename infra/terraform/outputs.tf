@@ -26,3 +26,11 @@ output "psa_cidr" {
   description = "Faixa privada do Cloud SQL (usada na NetworkPolicy de egress)."
   value       = "${google_compute_global_address.psa.address}/${google_compute_global_address.psa.prefix_length}"
 }
+
+output "ssl_policy_name" {
+  value = google_compute_ssl_policy.tb.name
+}
+
+output "simulator_image" {
+  value = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.fleet.repository_id}/fleet-simulator"
+}

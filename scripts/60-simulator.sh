@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# B4: cria os 20 caminhões no ThingsBoard e sobe o simulador.
-# Pede as credenciais do Tenant Admin no terminal (não ficam em arquivo nem no histórico).
+# Cria os 20 caminhões no ThingsBoard e sobe o simulador.
+# Credenciais do Tenant Admin são pedidas no terminal e não ficam gravadas.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh

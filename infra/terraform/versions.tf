@@ -5,7 +5,7 @@ terraform {
   required_providers {
     google = {
       source = "hashicorp/google"
-      # 7.x estável; a 8.0 é recente e traz breaking changes. Lock file versionado.
+      # 7.x: a 8.0 saiu há pouco e muda bastante coisa.
       version = "~> 7.0"
     }
   }

@@ -1,82 +1,65 @@
-# Registro de decisões
+# Decisões
 
-Formato: contexto → decisão → alternativas → consequências. Prazo total: 2,5 dias, em paralelo ao trabalho.
+Registro curto do que escolhi, por quê e o que ficou de fora. O prazo era de dois dias e meio, conciliando com o trabalho.
 
-### D01 — ThingsBoard CE 4.3.1.9, modo monolito
-- **Contexto:** o enunciado pede uma aplicação open source observada, coerente com o negócio (software de gestão de mina).
-- **Decisão:** ThingsBoard CE 4.3.1.9 (linha 4.3, Active LTS), monolito, fila em memória, PostgreSQL.
-- **Alternativas:** microserviços com Kafka; Traccar (plano B, rastreamento GPS).
-- **Consequências:** + cabe no prazo, um pod; − uma réplica, mensagens em trânsito podem se perder num restart.
+## Aplicação
 
-### D02 — Região southamerica-east1 (São Paulo)
-- **Decisão:** cluster e banco em `southamerica-east1-a`.
-- **Por quê:** latência para operações no Brasil e LGPD. **Custo:** um pouco maior que `us-central1`, irrelevante em 3 dias.
+**ThingsBoard CE 4.3.1.9 em modo monolito.** É a linha LTS atual e o problema (telemetria de equipamento, alarme e dashboard) é o mesmo de uma operação de mina. O monolito com fila em memória sobe em um pod; a versão em microserviços com Kafka custaria horas de setup sem mudar o que eu queria mostrar. O preço: uma réplica só, e um restart perde o que estava na fila. O plano B era o Traccar (rastreamento GPS), que não foi preciso.
 
-### D03 — GKE Standard zonal, 2× e2-standard-4
-- **Por quê:** o free tier cobre a taxa de um cluster zonal; preciso de controle de recursos para a JVM e de DaemonSets de observabilidade. 8 vCPU é exatamente o teto de cores do free trial, por isso `max_surge = 0` nos upgrades.
-- **Alternativas:** Autopilot (menos controle); regional (SLA maior, custo e cores acima do teto).
-- **Consequências:** control plane com SLA zonal; sem folga de CPU para upgrade com surge. Upgrades congelados até o fim da demo (maintenance exclusion).
+**Simulador próprio em Python.** Eu precisava de dados que contassem uma história (ciclo de carga, falhas em horário conhecido) e de uma medida de ponta a ponta: o simulador expõe quanto publicou e o ThingsBoard quanto processou.
 
-### D04 — Nós privados, endpoint público restrito, Cloud NAT
-- **Decisão:** nós sem IP público; control plane público só para o IP de quem opera (o do Cloud Shell, atualizado pelo script).
-- **Alternativa:** endpoint privado + bastion/IAP, mais seguro e mais lento de montar.
+## Infraestrutura
 
-### D05 — Dataplane V2
-- Aplica NetworkPolicy nativamente (eBPF), sem add-on. Sem kube-proxy: desabilitado no kube-prometheus-stack.
+**Região `southamerica-east1`.** Latência para operação no Brasil e LGPD. Sai um pouco mais caro que `us-central1`, irrelevante para poucos dias.
 
-### D06 — Cloud SQL PostgreSQL 16 em vez de Postgres no cluster
-- **Decisão:** edição Enterprise, `db-custom-2-7680` (mínimo do guia oficial), zonal, IP privado, backup diário e PITR, JDBC com `sslmode=require`.
-- **Alternativas:** StatefulSet no cluster; operador CloudNativePG.
-- **Consequências:** + backup, patch e isolamento gerenciados; − custo fixo, peering de rede.
+**GKE Standard, zonal, 2 × e2-standard-4.** A taxa do cluster zonal entra no free tier. Autopilot tiraria trabalho, mas eu queria controlar os recursos da JVM e rodar o node-exporter. O free trial limita a 8 vCPU simultâneas, por isso `max_surge = 0` nos upgrades e uma janela sem upgrade automático durante a demo.
 
-### D07 — Segredos: Secret Manager → Secret k8s por script
-- A senha é gerada no bootstrap e nunca exibida. No Terraform ela é **write-only** (`password_wo`, provider ≥ 7), então não vai para o state.
-- **Evolução:** External Secrets Operator com Workload Identity, para eliminar o script.
+**Nós privados, endpoint do control plane público mas restrito por IP, Cloud NAT para saída.** Endpoint privado com bastion seria mais seguro; ficou como evolução por tempo.
 
-### D08 — Identidade
-- SA de nó dedicada com `logging.logWriter`, `monitoring.metricWriter`, `monitoring.viewer` e `stackdriver.resourceMetadata.writer`. Workload Identity habilitado (`GKE_METADATA`): pods não usam a identidade do nó. Nenhuma chave JSON.
+**Dataplane V2.** Aplica NetworkPolicy sem add-on. Como não tem kube-proxy, desliguei esse alvo no Prometheus.
 
-### D09 — Exposição: GKE Ingress + certificado gerenciado + Cloud Armor
-- **Por quê:** nativo, sem controller extra; o ingress-nginx foi aposentado em 03/2026. O Cloud Armor nega `/actuator*` porque o endpoint de métricas do ThingsBoard não tem autenticação e fica na mesma porta da UI. `BackendConfig` com timeout de 3600 s para os WebSockets da UI.
-- **Sem domínio próprio:** hostname `<ip>.sslip.io`. **Evolução:** Gateway API.
+**Cloud SQL PostgreSQL 16, IP privado, TLS obrigatório.** Backup diário, PITR e patch gerenciados. `db-custom-2-7680` é o mínimo que o guia oficial recomenda. Postgres dentro do cluster seria mais barato, mas eu passaria a cuidar de backup e disco.
 
-### D10 — MQTT apenas interno
-- O simulador roda no cluster e usa o Service ClusterIP `tb-mqtt:1883`. Devices reais exigiriam a 8883 com TLS atrás de um LoadBalancer.
+**Artifact Registry + Cloud Build para a imagem do simulador.** O build acontece no próprio projeto e a SA dos nós tem leitura só nesse repositório. O caminho da imagem (que tem o ID do projeto) só aparece na hora do deploy.
 
-### D11 — Métricas: kube-prometheus-stack
-- ServiceMonitors para ThingsBoard e simulador, postgres-exporter, blackbox (HTTPS e TCP), regras como `PrometheusRule`. Retenção de 2 dias. Alvos do control plane gerenciado desabilitados.
-- **Alternativa:** Managed Service for Prometheus (bom para produção, menos portável na demo).
+## Segurança
 
-### D12 — Logs: Loki monolítico + Alloy
-- O chart OSS do Loki mudou para `grafana-community` em 03/2026 (`deploymentMode: Monolithic`). Filesystem, 1 réplica, 48 h, caches memcached desligados.
-- O Alloy roda como Deployment e lê logs pela API do Kubernetes (`loki.source.kubernetes`): sem hostPath, sem duplicar linhas.
+**Segredos.** A senha do banco é gerada direto no Secret Manager e entra no Terraform como atributo write-only (`password_wo`), então não fica no state. Os Secrets do Kubernetes são criados por script a partir do Secret Manager. O próximo passo seria External Secrets com Workload Identity, para tirar o script do caminho.
 
-### D13 — Traces fora do escopo
-- O ThingsBoard não traz instrumentação OpenTelemetry pronta; o custo é alto no prazo. **Evolução:** agente OTel Java + Tempo.
+**Identidade.** SA dedicada para os nós com 4 papéis (logs, métricas, metadata). Workload Identity ligado, então pod não usa a identidade do nó. Nenhuma chave JSON.
 
-### D14 — Ferramentas de entrega
-- Terraform para GCP; Kustomize para o ThingsBoard (base = cópia do oficial, overlay = patches); Helm com values versionados para observabilidade; scripts numerados para o Cloud Shell.
+**Borda.** GKE Ingress com certificado gerenciado, TLS 1.2+ e HSTS. O endpoint de métricas do ThingsBoard (`/actuator/prometheus`) não tem autenticação e fica na mesma porta da UI, por isso o Cloud Armor nega `/actuator` na borda. Sem domínio próprio, usei `<ip>.sslip.io`; o certificado gerenciado aceitou. O ingress-nginx foi descontinuado em 2026, então nem considerei.
 
-### D15 — State do Terraform
-- Bucket GCS com versionamento e public access prevention; nome fora do repo (`backend.hcl` ignorado).
+**MQTT só interno.** O simulador fala com um Service ClusterIP. Devices de verdade precisariam da 8883 com TLS atrás de um LoadBalancer.
 
-### D16 — Imagem do simulador: Cloud Build → Artifact Registry
-- Build feito dentro do GCP (`gcloud builds submit simulator`), imagem no Artifact Registry regional `fleet` (southamerica-east1). A SA dos nós tem `artifactregistry.reader` **só nesse repositório**, não no projeto.
-- O caminho da imagem (que contém o ID do projeto) entra só em tempo de deploy, via `SIM_IMAGE`; nada versionado.
-- O CI no GitHub Actions continua buildando e escaneando a mesma imagem (Trivy) a cada push.
+**Pod Security.** `restricted` no namespace da aplicação, com rootfs somente leitura no tb-node. Para isso montei `/tmp` e `/home/thingsboard` como emptyDir: a versão 4.3 grava um RocksDB local nesse diretório, coisa que só apareceu testando. `monitoring` fica `privileged` porque o node-exporter precisa do host; `logging` fica `baseline`.
 
-### D17 — Pod Security Standards
-- `restricted` em `thingsboard` (patches de securityContext nos manifests oficiais); `privileged` em `monitoring` (node-exporter usa host); `baseline` em `logging`.
+**NetworkPolicy.** Bloqueio por padrão no namespace `thingsboard`, liberando o LB do Google, o namespace de monitoring, o simulador, DNS e o Cloud SQL. O DNS ficou liberado na porta 53 para qualquer destino: restringir pelos pods do kube-dns bloqueou a resolução no Dataplane V2.
 
-## Versões fixadas
+## Observabilidade
+
+**kube-prometheus-stack.** Padrão de mercado, e ServiceMonitor, Probe e PrometheusRule viram código. Retenção de 2 dias, que é o que o teste precisa. Os alvos do control plane, que o GKE gerencia, ficaram desligados.
+
+**Loki monolítico + Alloy.** O chart do Loki mudou para o repositório `grafana-community` em 2026 (`deploymentMode: Monolithic`). Filesystem, uma réplica, 48 h, caches desligados (o chart reserva GBs por padrão). O Alloy roda como Deployment lendo os logs pela API do Kubernetes: não precisa de hostPath e não duplica linhas.
+
+**Sem tracing.** O ThingsBoard não vem instrumentado com OpenTelemetry e não dava tempo de colocar o agente Java direito.
+
+**Latência sem percentil.** O Spring do ThingsBoard não publica histograma por padrão, então o painel mostra média e máxima, mais o tempo do probe externo.
+
+## Entrega
+
+Terraform para o GCP, Kustomize para o ThingsBoard (base = cópia do oficial, overlay = meus patches), Helm com values versionados para observabilidade, scripts numerados para rodar em sequência. O state do Terraform fica num bucket versionado cujo nome não vai para o repositório.
+
+## Versões
 
 | Componente | Versão |
 | --- | --- |
 | ThingsBoard (`thingsboard/tb-node`) | 4.3.1.9 |
+| GKE | 1.36 (canal REGULAR) |
+| Terraform / provider google | 1.11 / 7.x |
 | Helm | 3.22.2 |
-| Terraform / provider google | ≥ 1.11 / ~> 7.0 (lock file versionado) |
-| kube-prometheus-stack | 96.4.0 (operator v0.95.2) |
+| kube-prometheus-stack | 96.4.0 |
 | Loki (grafana-community) | 22.1.1 (Loki 3.7.11) |
-| Alloy | 1.17.0 (Alloy v1.23.0) |
-| prometheus-postgres-exporter | 8.4.0 (v0.21.1) |
-| prometheus-blackbox-exporter | 12.1.1 (v0.30.0) |
+| Alloy | 1.17.0 |
+| prometheus-postgres-exporter | 8.4.0 |
+| prometheus-blackbox-exporter | 12.1.1 |

@@ -1,36 +1,53 @@
 # Segurança
 
-Os controles por camada estão no [README](../README.md#5-segurança-da-solução). Aqui ficam o modelo de ameaças resumido, os riscos aceitos e a triagem de vulnerabilidades.
+Os controles por camada estão no [README](../README.md#5-segurança). Aqui ficam a superfície exposta, o que testei, o que aceitei e o resultado das varreduras.
 
-## Superfície exposta
+## O que fica exposto
 
-| Porta | Origem | Destino | Proteção |
+| Porta | De onde | Para onde | Proteção |
 | --- | --- | --- | --- |
-| 443/80 | internet | LB → `tb-node:8080` | TLS gerenciado, redirect, Cloud Armor (`/actuator*` → 403), login do ThingsBoard |
-| 443 | IP autorizado | control plane do GKE | master authorized networks + IAM |
-| — | — | nós, Cloud SQL, MQTT, Grafana, Prometheus | **sem exposição pública** |
+| 443 e 80 | internet | LB → `tb-node:8080` | TLS 1.2+, 80 redireciona, Cloud Armor, login do ThingsBoard |
+| 443 | IPs autorizados | control plane do GKE | authorized networks + IAM |
 
-## Riscos aceitos (ambiente de teste)
+Nós, Cloud SQL, MQTT, Grafana e Prometheus não têm acesso público. Grafana e Prometheus são acessados por `kubectl port-forward`.
 
-| Risco | Por que aceito | Como resolver em produção |
+## Testes feitos na borda
+
+| Requisição | Resultado |
+| --- | --- |
+| `GET /login` | 200 |
+| `GET /actuator/prometheus` | 403 (Cloud Armor) |
+| `GET /actuator/health` | 403 |
+| `GET /ACTUATOR/prometheus` | 403 |
+| `GET /%61ctuator/prometheus` | 403 |
+| `GET /api/noauth/../../actuator/prometheus` | 403 |
+| `GET http://.../login` | 301 para HTTPS |
+
+## Riscos aceitos
+
+| Risco | Por que aceitei | Como resolveria |
 | --- | --- | --- |
-| `/actuator/prometheus` sem autenticação dentro do cluster | Bloqueado na borda e restrito por NetworkPolicy ao namespace `monitoring` | Porta de management separada ou autenticação no scrape |
-| Fila em memória, 1 réplica | Prazo | Kafka + microserviços + HA |
-| Exporter do Postgres com o usuário da aplicação | Prazo | Usuário dedicado com `pg_monitor` |
-| Grafana e Prometheus sem SSO (acesso por port-forward) | Não expostos | IAP ou SSO OIDC com MFA |
-| `monitoring` com Pod Security `privileged` | O node-exporter precisa de acesso ao host | Namespace dedicado só para o node-exporter |
-| Control plane com endpoint público (restrito por IP) | Sem bastion no prazo | Endpoint privado + IAP/bastion |
-| Imagem do ThingsBoard com CVEs de terceiros | Sem controle sobre a imagem upstream | Acompanhar patches LTS; espelhar no Artifact Registry com scanning contínuo |
+| `/actuator/prometheus` sem autenticação dentro do cluster | Bloqueado na borda e restrito por NetworkPolicy ao namespace de monitoring | Porta de management separada ou auth no scrape |
+| Fila em memória e uma réplica | Prazo | Kafka, microserviços, HA |
+| pg-exporter usando o usuário da aplicação | Prazo | Usuário só com `pg_monitor` |
+| Grafana e Prometheus sem SSO | Não estão expostos | IAP ou OIDC com MFA |
+| `monitoring` em Pod Security `privileged` | node-exporter precisa do host | Namespace só para o node-exporter |
+| Endpoint do control plane público (restrito por IP) | Sem bastion no prazo | Endpoint privado + IAP |
+| DNS liberado na porta 53 para qualquer destino | Restringir ao kube-dns quebrou a resolução no Dataplane V2 | Investigar o seletor correto ou usar FQDN network policy |
 
-## Triagem do Trivy
+## Trivy
 
-Política: a imagem **própria** (simulador) bloqueia o pipeline com CVE CRITICAL que tenha correção. Imagens de **terceiros** geram relatório e triagem: o componente está no caminho de execução? Está exposto? Existe patch na linha LTS?
+Política: a imagem própria (simulador) quebra o pipeline se tiver CVE CRITICAL com correção disponível. Imagem de terceiro só gera relatório, e eu faço a triagem.
 
-| Imagem | CRITICAL (com correção) | Decisão |
+| Alvo | Resultado | Ação |
 | --- | --- | --- |
-| `thingsboard/tb-node:4.3.1.9` | _(preencher com o relatório do CI)_ | |
-| `fleet-simulator` | 0 (o pipeline bloqueia) | — |
+| `thingsboard/tb-node:4.3.1.9` (Debian 13.8) | 0 CRITICAL com correção nos pacotes do SO | Acompanhar os patches da linha 4.3 LTS |
+| `fleet-simulator` | 0 CRITICAL | Gate ativo no CI |
+| Terraform | Cloud SQL sem TLS obrigatório (GCP-0015, HIGH) | Corrigido: `ssl_mode = ENCRYPTED_ONLY` |
+| Manifests | Rootfs gravável no tb-node (KSV-0014, HIGH) | Corrigido: `readOnlyRootFilesystem` + emptyDir em `/tmp` e `/home/thingsboard` |
 
-## Supply chain do CI
+Na primeira versão do CI, o Trivy olhava os manifests oficiais sem os meus patches e acusava falhas que não chegavam ao cluster. Agora ele varre os manifests já renderizados.
 
-Actions fixadas por SHA de commit (em 03/2026 as tags do `trivy-action` foram reescritas por um atacante, CVE-2026-33634); Trivy em versão fixa; `GITHUB_TOKEN` só com `contents: read`, e `packages: write` apenas no job de imagem; gitleaks no histórico completo.
+## CI
+
+As Actions são fixadas por SHA de commit, porque em março de 2026 as tags do `trivy-action` foram reescritas por um atacante (CVE-2026-33634). Trivy em versão fixa. O `GITHUB_TOKEN` só tem `contents: read`. O gitleaks varre o histórico inteiro a cada push.

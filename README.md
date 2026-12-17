@@ -1,138 +1,127 @@
-# Telemetria de frota de mina no GKE: ThingsBoard + observabilidade
+# fleet-telemetry-gke
 
-Plataforma open source de IoT (**ThingsBoard CE 4.3.1.9**) rodando num cluster **GKE** criado com Terraform, recebendo telemetria de 20 caminhões fora de estrada simulados. A observabilidade cobre duas camadas: os alarmes do negócio no ThingsBoard e a saúde da plataforma com Prometheus, Grafana, Loki e Alloy.
+ThingsBoard CE rodando no GKE para receber telemetria de uma frota de caminhões fora de estrada, com Prometheus, Grafana, Loki e Alloy observando a aplicação. Infra em Terraform, app em Kustomize, observabilidade em Helm.
 
-> **UI:** `https://<ip>.sslip.io` (acesso de leitura enviado em canal privado) · **Evidências:** [`docs/evidence/`](docs/evidence/) · **Decisões:** [`docs/decisions.md`](docs/decisions.md)
+UI: https://136-81-129-231.sslip.io (usuário de leitura enviado à parte)
 
----
+## 1. Aplicação e problema
 
-## 1. Qual aplicação e que problema ela resolve
+Numa mina, equipamento parado ou com defeito custa caro, e quem opera precisa saber em tempo real onde está cada caminhão e se algo saiu do normal. Escolhi o [ThingsBoard](https://thingsboard.io) (CE 4.3.1.9, linha LTS) porque ele resolve exatamente isso: recebe telemetria por MQTT/HTTP, guarda as séries, monta dashboards e dispara alarmes por regra.
 
-Uma operação de mina precisa saber, em tempo real, **onde está e como está cada equipamento**. Parada não planejada, motor superaquecido e perda de combustível custam caro. O **ThingsBoard** coleta telemetria por MQTT/HTTP, guarda séries temporais, mostra dashboards e dispara alarmes por regra.
+Como não tenho caminhões, escrevi um [simulador](simulator/) com 20 deles fazendo o ciclo cava → britador → cava. A cada 5 s cada um manda posição, velocidade, carga, temperatura do motor, nível de combustível e vibração. Três falhas acontecem em horários conhecidos, para dar para mostrar os alarmes:
 
-Cenário implementado:
-
-| Sinal (por caminhão, a cada 5 s) | Alarme de negócio |
-| --- | --- |
-| `engine_temp_c` | **Superaquecimento**: acima de 105 °C por 30 s |
-| `fuel_pct`, `speed_kmh` | **Queda anômala de combustível**: queda rápida com o caminhão parado (vazamento ou retirada indevida) |
-| sessão MQTT / última telemetria | **Equipamento sem sinal**: inativo por mais de 60 s |
-| `lat`, `lon`, `payload_t`, `vibration_mm_s` | Mapa da frota, ciclo de carga e base para manutenção preditiva |
-
-O [simulador](simulator/) reproduz o ciclo cava → britador → cava e injeta essas três falhas em horários conhecidos, o que permite demonstrar os alarmes de forma repetível.
+| Caminhão | Falha | Alarme no ThingsBoard |
+| --- | --- | --- |
+| CAM-07 | motor esquentando | superaquecimento (> 105 °C por 30 s) |
+| CAM-12 | combustível caindo com o caminhão parado | queda anômala de combustível (vazamento ou retirada) |
+| CAM-03 | para de transmitir | equipamento sem sinal (inativo > 60 s) |
 
 ## 2. Arquitetura
 
 ```mermaid
 flowchart LR
-  user([Avaliador]) -->|HTTPS| lb[HTTPS LB / GKE Ingress<br/>cert. gerenciado + Cloud Armor]
-  subgraph gke[GKE zonal · nós privados · Dataplane V2]
-    subgraph tb[ns thingsboard · PSS restricted]
-      sim[simulador<br/>20 caminhões] -->|MQTT 1883| tbn[tb-node 4.3.1.9<br/>monolito]
+  user([navegador]) -->|HTTPS| lb[HTTPS LB<br/>Cloud Armor]
+  lb -->|8080| tbn
+  subgraph gke[GKE zonal, nós privados]
+    subgraph tb[ns thingsboard]
+      sim[simulador<br/>20 caminhões] -->|MQTT 1883| tbn[tb-node 4.3.1.9]
     end
     subgraph mon[ns monitoring]
-      prom[Prometheus + Alertmanager] -->|scrape /actuator/prometheus| tbn
+      prom[Prometheus<br/>Alertmanager] -->|scrape| tbn
       graf[Grafana] --> prom
-      bb[blackbox] & pge[pg-exporter]
+      bb[blackbox]
+      pge[pg-exporter]
     end
     subgraph log[ns logging]
       alloy[Alloy] --> loki[Loki]
     end
     graf --> loki
   end
-  lb -->|:8080| tbn
-  tbn -->|JDBC TLS| sql[(Cloud SQL PG 16<br/>IP privado)]
-  sm[Secret Manager] -.senha.-> tbn
-  gke -->|saída| nat[Cloud NAT]
+  tbn -->|JDBC TLS| sql[(Cloud SQL<br/>PostgreSQL 16)]
+  sm[Secret Manager] -.-> tbn
+  gke --> nat[Cloud NAT]
 ```
 
-| Fluxo | Caminho |
-| --- | --- |
-| Telemetria | simulador → MQTT 1883 (só interno) → ThingsBoard → Cloud SQL |
-| Usuário | navegador → HTTPS LB (Cloud Armor) → `tb-node:8080` |
-| Métricas | Prometheus raspa ThingsBoard, simulador, exporters e Kubernetes → Alertmanager |
-| Logs | Alloy lê o stdout dos pods pela API do Kubernetes → Loki ← Grafana |
+- Telemetria: simulador → MQTT 1883 (só dentro do cluster) → ThingsBoard → Cloud SQL.
+- Usuário: HTTPS LB com Cloud Armor → `tb-node:8080`. É a única coisa exposta.
+- Métricas: Prometheus coleta ThingsBoard, simulador, exporters e Kubernetes; regras no Alertmanager.
+- Logs: Alloy lê os logs dos pods pela API do Kubernetes e manda para o Loki.
 
 ## 3. Decisões técnicas
 
-As principais estão abaixo. Todas, com alternativas e consequências, ficam em [`docs/decisions.md`](docs/decisions.md).
+As principais estão abaixo; o raciocínio completo, com alternativas, está em [docs/decisions.md](docs/decisions.md).
 
-| Decisão | Por quê |
-| --- | --- |
-| ThingsBoard **monolito**, fila em memória | Cabe no prazo; o caminho de produção (Kafka + microserviços) está documentado |
-| GKE **Standard zonal**, 2× e2-standard-4 | Free tier cobre a taxa do cluster; 8 vCPU é o teto do free trial |
-| **Nós privados** + Cloud NAT + control plane restrito por IP | Nenhum nó exposto à internet |
-| **Cloud SQL** com IP privado | Backup, patch e PITR gerenciados; é o que o guia oficial usa |
-| **MQTT só interno** | O simulador roda no cluster; MQTTS público fica para quando houver devices externos |
-| **GKE Ingress** + Cloud Armor | Nativo; o ingress-nginx foi aposentado em 03/2026 |
-| kube-prometheus-stack + **Loki/Alloy** | Padrão de mercado, regras e dashboards como código |
-| Terraform (infra) + Kustomize (app) + Helm (observabilidade) | Ciclos de vida separados; o diff com o manifesto oficial fica explícito nos patches |
+- **ThingsBoard monolito com fila em memória.** Cabe no prazo e num pod. O custo é que um restart perde as mensagens em trânsito e não há HA. Em produção iria para microserviços com Kafka.
+- **GKE Standard zonal com 2 × e2-standard-4.** A taxa do cluster zonal entra no free tier, e preciso controlar recursos da JVM e rodar DaemonSet de observabilidade. Os 8 vCPU batem no limite do free trial, então desliguei o surge nos upgrades.
+- **Nós privados + Cloud NAT**, control plane restrito por IP.
+- **Cloud SQL com IP privado** em vez de Postgres no cluster: backup, PITR e patch gerenciados, e é o que o guia oficial do ThingsBoard usa.
+- **MQTT só interno.** O simulador está no cluster; device externo pediria MQTTS na 8883.
+- **GKE Ingress + Cloud Armor** em vez de controller próprio (o ingress-nginx foi descontinuado em 2026).
+- **Terraform para GCP, Kustomize para o ThingsBoard, Helm para observabilidade.** O ThingsBoard parte da cópia dos manifests oficiais (`base/`), e todas as mudanças ficam em patches (`overlays/gke/`), então dá para ver exatamente o que mudei.
 
-**Trade-offs aceitos:** uma réplica e fila em memória (mensagens em trânsito podem se perder num restart), Prometheus local com retenção de 2 dias e Grafana sem SSO.
+## 4. O que é monitorado
 
-## 4. O que foi monitorado
+Separei em duas camadas, porque são públicos diferentes:
 
-**Duas camadas, dois públicos:**
-
-- **Negócio (ThingsBoard):** superaquecimento, combustível e sem sinal. Quem age é a operação da mina.
-- **Plataforma (Prometheus/Loki):** o serviço está no ar, a ingestão funciona e há recursos. Quem age é o time de infraestrutura.
+- **Negócio, no ThingsBoard:** superaquecimento, combustível e sem sinal. Quem reage é a operação da mina.
+- **Plataforma, no Prometheus/Loki:** se o serviço está no ar, se a telemetria está entrando e se há recurso. Quem reage é infra.
 
 | Pergunta | Sinal | Alerta |
 | --- | --- | --- |
-| O usuário consegue acessar? | `probe_success` (blackbox HTTPS pelo LB) | `UIProbeFailing` |
-| A aplicação está viva? | `up` do `/actuator/prometheus` | `ThingsBoardDown` |
-| A API está saudável? | `http_server_requests_seconds` (5xx, p95) | `HttpErrorRateHigh` |
-| A telemetria está entrando? | `sim_messages_sent_total` × `ruleEngine_producer_total` | `TelemetryIngestionStopped`, `TelemetryPublishErrors` |
+| O usuário consegue acessar? | blackbox fazendo HTTPS pelo LB | `UIProbeFailing` |
+| A aplicação está de pé? | `up` do `/actuator/prometheus` | `ThingsBoardDown` |
+| O MQTT aceita conexão? | blackbox TCP na 1883 | `MqttEndpointDown` |
+| A telemetria está entrando? | publicado pelo simulador × `ruleEngine_producer_total` | `TelemetryIngestionStopped`, `IngestionGap`, `TelemetryPublishErrors` |
 | O processamento falha? | `ruleEngine_Main_total{statsName="failedMsgs"}` | `RuleEngineFailures` |
-| O MQTT aceita conexão? | `probe_success` (TCP 1883) | `MqttEndpointDown` |
-| Há memória? | heap da JVM, CPU e memória do pod | `JvmHeapHigh` |
-| O banco responde? | `pg_up`, conexões, transações | `PostgresDown`, `PostgresConnectionsHigh` |
-| Algo está reiniciando? | `kube_pod_container_status_restarts_total` | `PodRestarting` |
-| O que deu erro? | logs no Loki por `namespace`, `app`, `level` | painel de erros |
+| A API responde bem? | `http_server_requests_seconds` | `HttpErrorRateHigh` |
+| Tem memória? | heap e GC da JVM, CPU e memória do pod | `JvmHeapHigh` |
+| O banco está ok? | `pg_up`, conexões, pool HikariCP | `PostgresDown`, `PostgresConnectionsHigh` |
+| Algo reiniciando? | `kube_pod_container_status_restarts_total` | `PodRestarting` |
+| O que deu erro? | logs no Loki por namespace, app e nível | painel de erros |
 
-Cada alerta aponta para o [runbook](docs/runbook.md). Dashboard: [`observability/dashboards/thingsboard-plataforma.json`](observability/dashboards/thingsboard-plataforma.json).
+Cada alerta aponta para o [runbook](docs/runbook.md). O dashboard da plataforma está em [observability/dashboards](observability/dashboards/).
 
-**Teste de falha executado:** _(preencher com horários e prints)_ apagar `tb-node-0` → `ThingsBoardDown` e `UIProbeFailing` disparam → o pod volta → os alertas resolvem.
+**Teste de falha (17/12, 14:55 a 14:59 UTC).** O tb-node ficou fora por alguns minutos durante uma mudança de configuração. Dispararam `ThingsBoardDown`, `UIProbeFailing`, `MqttEndpointDown`, `TelemetryIngestionStopped`, `TelemetryPublishErrors` e `PodRestarting`. Quando o pod voltou (63 s para subir), os 20 caminhões reconectaram sozinhos e os alertas resolveram. A conferência de ponta a ponta fecha: com o sistema estável, o simulador publica 3,9 msg/s e o ThingsBoard processa 3,9 msg/s.
 
-## 5. Segurança da solução
+## 5. Segurança
 
-| Camada | Controle |
+| Camada | O que fiz |
 | --- | --- |
-| Rede | Nós sem IP público; control plane só para IPs autorizados; Cloud SQL sem IP público; Cloud NAT só de saída |
-| Borda | Só a 443 é pública (a 80 redireciona); certificado gerenciado; Cloud Armor nega `/actuator*`; MQTT não exposto |
-| Leste-oeste | NetworkPolicy *default-deny* em `thingsboard`, com exceções explícitas (LB, monitoring, simulador, DNS, Cloud SQL) |
-| Identidade | SA de nó dedicada com 4 papéis mínimos; Workload Identity habilitado; nenhuma chave JSON |
-| Segredos | Secret Manager como fonte; senha write-only no Terraform (fora do state); Secrets k8s criados por script; nada no git |
-| Aplicação | Instalação sem dados de demo; senha do sysadmin trocada antes da exposição |
-| Workload | Pod Security `restricted`; não-root, `drop ALL`, seccomp; requests e limits |
-| Dados em trânsito | TLS no navegador; JDBC com `sslmode=require` |
-| Supply chain | Tags de imagem fixas; Trivy (IaC e imagens); gitleaks; Actions fixadas por SHA; `GITHUB_TOKEN` com permissões mínimas |
-| Nós | Shielded Nodes (secure boot e integridade); upgrades pelo release channel |
+| Rede | Nós sem IP público, control plane só para IPs autorizados, Cloud SQL sem IP público, NAT só de saída |
+| Borda | Só a 443 aberta (80 redireciona), certificado gerenciado, TLS 1.2+, HSTS, Cloud Armor bloqueando `/actuator` (testei variações de maiúscula, encoding e `../`), MQTT não exposto |
+| Dentro do cluster | NetworkPolicy com bloqueio por padrão no namespace da aplicação e liberações explícitas |
+| Identidade | SA dos nós com 4 papéis mínimos, Workload Identity, nenhuma chave JSON |
+| Segredos | Senha do banco gerada no Secret Manager e passada ao Terraform como write-only (não vai para o state); nada no git |
+| Aplicação | Instalada sem dados de demo; senha do sysadmin trocada antes de publicar |
+| Pods | Pod Security `restricted`, não-root, `drop ALL`, seccomp, rootfs somente leitura, requests e limits |
+| Banco | TLS obrigatório no Cloud SQL, JDBC com `sslmode=require` |
+| CI | Trivy em Terraform, manifests renderizados e imagens; gitleaks no histórico; Actions fixadas por SHA |
 
-Riscos aceitos e triagem do Trivy: [`docs/security.md`](docs/security.md).
+Riscos que aceitei e o resultado do Trivy estão em [docs/security.md](docs/security.md).
 
-## Como reproduzir
+## Como subir
 
-Pré-requisitos: projeto GCP com faturamento e **Cloud Shell**, que já tem gcloud, terraform, kubectl e helm.
+Pensado para o Cloud Shell, que já tem gcloud, terraform, kubectl e helm.
 
 ```bash
-git clone https://github.com/eduardoltoledo/fleet-telemetry-gke && cd fleet-telemetry-gke
 gcloud config set project <PROJECT_ID>
 scripts/00-bootstrap-project.sh   # APIs, bucket do state, senha no Secret Manager
-scripts/10-infra.sh               # Terraform: VPC, NAT, GKE, Cloud SQL, IP, Cloud Armor
+scripts/10-infra.sh               # Terraform
 scripts/20-cluster-base.sh        # namespaces e secrets
-scripts/30-thingsboard.sh         # schema + tb-node (depois: trocar senha do sysadmin)
+scripts/30-thingsboard.sh         # schema + tb-node; depois troque a senha do sysadmin
 scripts/40-observability.sh       # Prometheus, Grafana, Loki, Alloy, exporters, alertas
 scripts/50-edge.sh                # HTTPS público
+scripts/55-image.sh               # imagem do simulador (Cloud Build)
 scripts/60-simulator.sh           # 20 caminhões
-scripts/demo.sh                   # atalhos da demo e testes de falha
-scripts/90-destroy.sh             # destrói tudo e confere sobras
+scripts/90-destroy.sh             # derruba tudo e lista sobras
 ```
 
-## Custos
+`scripts/demo.sh` tem os atalhos da apresentação (port-forward do Grafana, derrubar o pod, parar o simulador).
 
-Estimativa de US$ 0,5–0,8/h com tudo ligado, coberta pelos créditos do free trial. O orçamento com alertas foi criado antes de qualquer recurso. Detalhes e destruição em [`docs/cost.md`](docs/cost.md).
+## Custo
 
-## Próximos passos para produção
+Com tudo ligado fica em torno de US$ 0,5 a 0,8 por hora, coberto pelos créditos do free trial. O orçamento com alerta foi criado antes de qualquer recurso. Detalhes em [docs/cost.md](docs/cost.md).
 
-ThingsBoard em microserviços com Kafka e transportes escalando via HPA · banco de séries temporais (Timescale ou Cassandra) · cluster regional · MQTTS para devices externos · ThingsBoard Edge na mina (conectividade intermitente) · External Secrets com Workload Identity · SSO com MFA no ThingsBoard e no Grafana · Gateway API · alertas por SLO (burn rate) · teste periódico de restauração de backup · GitOps (Argo CD).
+## O que eu faria para produção
+
+ThingsBoard em microserviços com Kafka e transporte MQTT escalando por HPA; banco de séries temporais (Timescale ou Cassandra); cluster regional; MQTTS para devices de verdade; ThingsBoard Edge na mina, onde a conexão cai; External Secrets com Workload Identity no lugar do script de secrets; SSO com MFA no ThingsBoard e no Grafana; alertas por SLO; teste de restore do backup; GitOps com Argo CD.

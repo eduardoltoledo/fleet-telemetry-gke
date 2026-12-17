@@ -8,6 +8,10 @@ spec:
   # Cloud Armor criado pelo Terraform (nega /actuator na borda).
   securityPolicy:
     name: ${ARMOR_POLICY}
+  customResponseHeaders:
+    headers:
+      - "Strict-Transport-Security: max-age=31536000"
+      - "X-Content-Type-Options: nosniff"
   # A UI usa WebSocket para atualizar dashboards; o timeout padrão (30 s) derrubaria a conexão.
   timeoutSec: 3600
   healthCheck:

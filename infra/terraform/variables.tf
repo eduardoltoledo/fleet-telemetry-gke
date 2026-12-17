@@ -57,6 +57,12 @@ variable "db_password_version" {
   default     = 1
 }
 
+variable "demo_freeze_start" {
+  description = "Início da janela sem upgrades automáticos (RFC3339)."
+  type        = string
+  default     = "2026-12-16T00:00:00Z"
+}
+
 variable "demo_freeze_end" {
   description = "Fim da janela sem upgrades automáticos (RFC3339), para não mexer nos nós durante a demo."
   type        = string

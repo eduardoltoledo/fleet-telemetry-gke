@@ -32,3 +32,10 @@ resource "google_compute_security_policy" "tb" {
     }
   }
 }
+
+# TLS 1.2+ com cifras modernas no HTTPS LB (referenciada pelo FrontendConfig).
+resource "google_compute_ssl_policy" "tb" {
+  name            = "${var.prefix}-tb-tls"
+  profile         = "MODERN"
+  min_tls_version = "TLS_1_2"
+}

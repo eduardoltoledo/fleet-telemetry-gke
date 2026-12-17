@@ -1,4 +1,4 @@
-# ${SIM_IMAGE} via envsubst (ghcr.io/<usuario>/fleet-simulator:<sha>).
+# ${SIM_IMAGE} via envsubst (Artifact Registry do projeto).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
