@@ -60,8 +60,10 @@ Formato: contexto → decisão → alternativas → consequências. Prazo total:
 ### D15 — State do Terraform
 - Bucket GCS com versionamento e public access prevention; nome fora do repo (`backend.hcl` ignorado).
 
-### D16 — Imagem do simulador no GHCR
-- Build e push pelo GitHub Actions com `GITHUB_TOKEN`; não expõe o ID do projeto nem exige credencial de nuvem no CI.
+### D16 — Imagem do simulador: Cloud Build → Artifact Registry
+- Build feito dentro do GCP (`gcloud builds submit simulator`), imagem no Artifact Registry regional `fleet` (southamerica-east1). A SA dos nós tem `artifactregistry.reader` **só nesse repositório**, não no projeto.
+- O caminho da imagem (que contém o ID do projeto) entra só em tempo de deploy, via `SIM_IMAGE`; nada versionado.
+- O CI no GitHub Actions continua buildando e escaneando a mesma imagem (Trivy) a cada push.
 
 ### D17 — Pod Security Standards
 - `restricted` em `thingsboard` (patches de securityContext nos manifests oficiais); `privileged` em `monitoring` (node-exporter usa host); `baseline` em `logging`.
