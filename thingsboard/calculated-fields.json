@@ -1,0 +1,210 @@
+[
+  {
+    "type": "SCRIPT",
+    "name": "Queda de combustível em 2 min",
+    "debugSettings": null,
+    "configurationVersion": 0,
+    "configuration": {
+      "type": "SCRIPT",
+      "arguments": {
+        "fuel": {
+          "refEntityKey": {
+            "key": "fuel_pct",
+            "type": "TS_ROLLING"
+          },
+          "limit": 60,
+          "timeWindow": 120000
+        }
+      },
+      "expression": "// Soma apenas as quedas entre leituras consecutivas. Variações de 3 p.p. ou mais\n// numa única leitura (reabastecimento, reinício do coletor) não contam como perda.\nvar loss = 0.0;\nvar prev = null;\nforeach (p : fuel) {\n  if (prev != null) {\n    var d = prev - p.value;\n    if (d > 0 && d < 3) { loss += d; }\n  }\n  prev = p.value;\n}\nreturn {\"fuel_drop_2m\": Math.round(loss * 100) / 100.0};",
+      "output": {
+        "type": "TIME_SERIES",
+        "decimalsByDefault": 2,
+        "strategy": {
+          "type": "IMMEDIATE",
+          "ttl": 0,
+          "saveTimeSeries": true,
+          "saveLatest": true,
+          "sendWsUpdate": true,
+          "processCfs": true
+        }
+      }
+    },
+    "additionalInfo": null
+  },
+  {
+    "type": "ALARM",
+    "name": "Superaquecimento do motor",
+    "debugSettings": null,
+    "configurationVersion": 0,
+    "configuration": {
+      "type": "ALARM",
+      "arguments": {
+        "temp": {
+          "refEntityKey": {
+            "key": "engine_temp_c",
+            "type": "TS_LATEST"
+          }
+        }
+      },
+      "createRules": {
+        "CRITICAL": {
+          "condition": {
+            "type": "DURATION",
+            "expression": {
+              "type": "TBEL",
+              "expression": "return temp > 105;"
+            },
+            "schedule": null,
+            "unit": "SECONDS",
+            "value": {
+              "staticValue": 30,
+              "dynamicValueArgument": null
+            }
+          },
+          "alarmDetails": "Motor acima de 105 °C por mais de 30 s: ${temp} °C",
+          "dashboardId": null
+        }
+      },
+      "clearRule": {
+        "condition": {
+          "type": "SIMPLE",
+          "expression": {
+            "type": "TBEL",
+            "expression": "return temp < 95;"
+          },
+          "schedule": null
+        },
+        "alarmDetails": null,
+        "dashboardId": null
+      },
+      "propagate": false,
+      "propagateToOwner": false,
+      "propagateToTenant": false,
+      "propagateRelationTypes": null,
+      "output": null
+    },
+    "additionalInfo": null
+  },
+  {
+    "type": "ALARM",
+    "name": "Queda anômala de combustível",
+    "debugSettings": null,
+    "configurationVersion": 0,
+    "configuration": {
+      "type": "ALARM",
+      "arguments": {
+        "drop": {
+          "refEntityKey": {
+            "key": "fuel_drop_2m",
+            "type": "TS_LATEST"
+          }
+        },
+        "speed": {
+          "refEntityKey": {
+            "key": "speed_kmh",
+            "type": "TS_LATEST"
+          }
+        }
+      },
+      "createRules": {
+        "MAJOR": {
+          "condition": {
+            "type": "SIMPLE",
+            "expression": {
+              "type": "TBEL",
+              "expression": "return drop > 3 && speed == 0;"
+            },
+            "schedule": null
+          },
+          "alarmDetails": "Combustível caiu ${drop} p.p. em 2 min com o caminhão parado",
+          "dashboardId": null
+        }
+      },
+      "clearRule": {
+        "condition": {
+          "type": "SIMPLE",
+          "expression": {
+            "type": "TBEL",
+            "expression": "return drop < 1;"
+          },
+          "schedule": null
+        },
+        "alarmDetails": null,
+        "dashboardId": null
+      },
+      "propagate": false,
+      "propagateToOwner": false,
+      "propagateToTenant": false,
+      "propagateRelationTypes": null,
+      "output": null
+    },
+    "additionalInfo": null
+  },
+  {
+    "type": "ALARM",
+    "name": "Equipamento sem sinal",
+    "debugSettings": null,
+    "configurationVersion": 0,
+    "configuration": {
+      "type": "ALARM",
+      "arguments": {
+        "speed": {
+          "refEntityKey": {
+            "key": "speed_kmh",
+            "type": "TS_LATEST"
+          }
+        }
+      },
+      "createRules": {
+        "MAJOR": {
+          "condition": {
+            "type": "SIMPLE",
+            "expression": {
+              "type": "SIMPLE",
+              "filters": [
+                {
+                  "argument": "speed",
+                  "valueType": "NUMERIC",
+                  "operation": null,
+                  "predicates": [
+                    {
+                      "type": "NO_DATA",
+                      "unit": "SECONDS",
+                      "duration": {
+                        "staticValue": 60,
+                        "dynamicValueArgument": null
+                      }
+                    }
+                  ]
+                }
+              ],
+              "operation": null
+            },
+            "schedule": null
+          },
+          "alarmDetails": "Sem telemetria há mais de 60 s",
+          "dashboardId": null
+        }
+      },
+      "clearRule": {
+        "condition": {
+          "type": "SIMPLE",
+          "expression": {
+            "type": "TBEL",
+            "expression": "return true;"
+          },
+          "schedule": null
+        },
+        "alarmDetails": null,
+        "dashboardId": null
+      },
+      "propagate": false,
+      "propagateToOwner": false,
+      "propagateToTenant": false,
+      "propagateRelationTypes": null,
+      "output": null
+    },
+    "additionalInfo": null
+  }
+]
