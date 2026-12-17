@@ -52,8 +52,6 @@ resultsCache:
 
 gateway:
   enabled: false # Alloy e Grafana falam direto com loki:3100
-minio:
-  enabled: false
 lokiCanary:
   enabled: false
 test:
