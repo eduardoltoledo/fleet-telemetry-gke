@@ -56,7 +56,7 @@ Terraform para o GCP, Kustomize para o ThingsBoard (base = cópia do oficial, ov
 | --- | --- |
 | ThingsBoard (`thingsboard/tb-node`) | 4.3.1.9 |
 | GKE | 1.36 (canal REGULAR) |
-| Terraform / provider google | 1.11 / 7.x |
+| Terraform / provider google | 1.11.4 / 7.46.2 (lock file versionado) |
 | Helm | 3.22.2 |
 | kube-prometheus-stack | 96.4.0 |
 | Loki (grafana-community) | 22.1.1 (Loki 3.7.11) |
