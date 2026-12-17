@@ -2,6 +2,7 @@
 # Variáveis comuns. Uso: source scripts/env.sh
 # Nada sensível aqui: o ID do projeto vem do gcloud em tempo de execução.
 set -euo pipefail
+export PATH="$HOME/bin:$PATH" # terraform >= 1.11 instalado pelo 10-infra.sh, se preciso
 
 export PROJECT_ID="${PROJECT_ID:-$(gcloud config get-value project 2>/dev/null)}"
 export REGION="${REGION:-southamerica-east1}"
@@ -30,6 +31,10 @@ if [[ -z "${PROJECT_ID}" ]]; then
   return 1 2>/dev/null || exit 1
 fi
 
-tf_out() { terraform -chdir="${TF_DIR}" output -raw "$1"; }
+tf_out() {
+  local v; v="$(terraform -chdir="${TF_DIR}" output -raw "$1")" || { echo "terraform output $1 falhou" >&2; exit 1; }
+  [[ -n "$v" && "$v" != *$'\n'* ]] || { echo "terraform output $1 inválido: $v" >&2; exit 1; }
+  printf "%s" "$v"
+}
 ver_flag() { [[ -n "$1" ]] && echo "--version $1" || true; }
 log() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
