@@ -81,7 +81,11 @@ Separei em duas camadas, porque são públicos diferentes:
 
 Cada alerta aponta para o [runbook](docs/runbook.md). O dashboard da plataforma está em [observability/dashboards](observability/dashboards/).
 
+Os alertas aparecem no Alertmanager e no Grafana, mas não liguei notificação: Slack, e-mail ou PagerDuty exigiriam credenciais de um canal real, e não quis colocar um canal de mentira. Em produção a rota seria por severidade (`critical` para o plantão, `warning` para o canal do time), com agrupamento por alerta e silêncio durante manutenção. O `Watchdog` fica sempre ativo de propósito: se ele parar de chegar, é o próprio monitoramento que caiu.
+
 **Teste de falha (17/12, 14:55 a 14:59 UTC).** O tb-node ficou fora por alguns minutos durante uma mudança de configuração. Dispararam `ThingsBoardDown`, `UIProbeFailing`, `MqttEndpointDown`, `TelemetryIngestionStopped`, `TelemetryPublishErrors` e `PodRestarting`. Quando o pod voltou (63 s para subir), os 20 caminhões reconectaram sozinhos e os alertas resolveram. A conferência de ponta a ponta fecha: com o sistema estável, o simulador publica 3,9 msg/s e o ThingsBoard processa 3,9 msg/s.
+
+![Publicado pelo simulador e processado pelo ThingsBoard nas últimas 6 h, com a queda do teste de falha às 14:55 UTC](docs/evidence/prometheus-ingestao-ponta-a-ponta.jpg)
 
 **Alarmes de negócio (17/12, ciclo das 18:50 UTC).** Os três cenários dispararam nos caminhões esperados: superaquecimento do CAM-07 cerca de 80 s depois do início da falha (o motor leva ~50 s para passar de 105 °C, mais os 30 s da regra), queda de combustível do CAM-12 em ~70 s e sem sinal do CAM-03 em 60 s. A primeira versão da regra de combustível gerou alarme falso ao reiniciar o simulador (cada caminhão volta com nível aleatório); corrigi ignorando saltos de uma leitura só. Detalhes em [`thingsboard/README.md`](thingsboard/README.md).
 

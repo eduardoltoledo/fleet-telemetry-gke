@@ -35,6 +35,7 @@ Nós, Cloud SQL, MQTT, Grafana e Prometheus não têm acesso público. Grafana e
 | `/actuator/prometheus` sem autenticação dentro do cluster | Bloqueado na borda e restrito por NetworkPolicy ao namespace de monitoring | Porta de management separada ou auth no scrape |
 | Fila em memória e uma réplica | Prazo | Kafka, microserviços, HA |
 | pg-exporter usando o usuário da aplicação | Prazo | Usuário só com `pg_monitor` |
+| Alertas sem notificação externa | Exigiria credenciais de um canal real (Slack, e-mail) | Receiver por severidade no Alertmanager, segredo vindo do Secret Manager |
 | Grafana e Prometheus sem SSO | Não estão expostos | IAP ou OIDC com MFA |
 | `monitoring` em Pod Security `privileged` | node-exporter precisa do host | Namespace só para o node-exporter |
 | Login do ThingsBoard sem segundo fator | Cloud Armor limita a 10 tentativas por minuto por IP; contas são poucas e com senha forte | Habilitar 2FA do ThingsBoard ou SSO com MFA |
