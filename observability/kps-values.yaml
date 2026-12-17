@@ -11,11 +11,11 @@ kubeEtcd:
 # Dataplane V2 (eBPF) não usa kube-proxy.
 kubeProxy:
   enabled: false
-# GKE usa kube-dns.
+# GKE usa kube-dns, cujas métricas não ficam expostas: sem alvo (evita TargetDown falso).
 coreDns:
   enabled: false
 kubeDns:
-  enabled: true
+  enabled: false
 
 prometheus:
   prometheusSpec:
