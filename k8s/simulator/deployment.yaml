@@ -17,6 +17,8 @@ spec:
         app: fleet-simulator
     spec:
       automountServiceAccountToken: false
+      # Sem isso o k8s injeta TB_MQTT_PORT=tcp://... (Service tb-mqtt) e quebra a config.
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -30,6 +32,8 @@ spec:
           env:
             - name: TB_MQTT_HOST
               value: tb-mqtt.thingsboard.svc.cluster.local
+            - name: TB_MQTT_PORT
+              value: "1883"
             - name: PUBLISH_INTERVAL
               value: "5"
             - name: SCENARIOS
