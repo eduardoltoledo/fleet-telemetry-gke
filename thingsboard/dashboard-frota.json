@@ -262,14 +262,6 @@
                   "cellContentFunction": ""
                 },
                 "_hash": 0.6588418951443418
-              },
-              {
-                "name": "assignee",
-                "type": "alarm",
-                "label": "Responsável",
-                "color": "#9c27b0",
-                "settings": {},
-                "_hash": 0.5008441077416634
               }
             ]
           },
@@ -776,7 +768,7 @@
     "timewindow": {
       "selectedTab": 0,
       "realtime": {
-        "realtimeType": 1,
+        "realtimeType": 0,
         "timewindowMs": 1800000,
         "interval": 10000
       },
