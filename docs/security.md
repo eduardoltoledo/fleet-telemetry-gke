@@ -23,6 +23,7 @@ Nós, Cloud SQL, MQTT, Grafana e Prometheus não têm acesso público. Grafana e
 | `GET /ACTUATOR/prometheus` | 403 |
 | `GET /%61ctuator/prometheus` | 403 |
 | `GET /api/noauth/../../actuator/prometheus` | 403 |
+| 30 `POST /api/auth/login` seguidos com usuário inexistente | 10 × 401, depois 429 (limite do Cloud Armor) |
 | `GET http://.../login` | 301 para HTTPS |
 | HTTPS com TLS 1.1 | conexão recusada |
 | HTTPS com TLS 1.2 | 200, com `Strict-Transport-Security` e `X-Content-Type-Options` |
