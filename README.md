@@ -63,7 +63,7 @@ As principais estão abaixo; o raciocínio completo, com alternativas, está em 
 
 Separei em duas camadas, porque são públicos diferentes:
 
-- **Negócio, no ThingsBoard:** superaquecimento, combustível e sem sinal. Quem reage é a operação da mina.
+- **Negócio, no ThingsBoard:** superaquecimento, combustível e sem sinal, no dashboard "Frota - visão operacional". Quem reage é a operação da mina. Regras e dashboard exportados em [`thingsboard/`](thingsboard/).
 - **Plataforma, no Prometheus/Loki:** se o serviço está no ar, se a telemetria está entrando e se há recurso. Quem reage é infra.
 
 | Pergunta | Sinal | Alerta |
@@ -82,6 +82,10 @@ Separei em duas camadas, porque são públicos diferentes:
 Cada alerta aponta para o [runbook](docs/runbook.md). O dashboard da plataforma está em [observability/dashboards](observability/dashboards/).
 
 **Teste de falha (17/12, 14:55 a 14:59 UTC).** O tb-node ficou fora por alguns minutos durante uma mudança de configuração. Dispararam `ThingsBoardDown`, `UIProbeFailing`, `MqttEndpointDown`, `TelemetryIngestionStopped`, `TelemetryPublishErrors` e `PodRestarting`. Quando o pod voltou (63 s para subir), os 20 caminhões reconectaram sozinhos e os alertas resolveram. A conferência de ponta a ponta fecha: com o sistema estável, o simulador publica 3,9 msg/s e o ThingsBoard processa 3,9 msg/s.
+
+**Alarmes de negócio (17/12, ciclo das 18:50 UTC).** Os três cenários dispararam nos caminhões esperados: superaquecimento do CAM-07 66 s depois do início da falha, queda de combustível do CAM-12 em 64 s e sem sinal do CAM-03 em 54 s. A primeira versão da regra de combustível gerou alarme falso ao reiniciar o simulador (cada caminhão volta com nível aleatório); corrigi ignorando saltos de uma leitura só. Detalhes em [`thingsboard/README.md`](thingsboard/README.md).
+
+![Dashboard com os três alarmes ativos](docs/evidence/thingsboard-alarmes-cenarios.jpg)
 
 ## 5. Segurança
 
