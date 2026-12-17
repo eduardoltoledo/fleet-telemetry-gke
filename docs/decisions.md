@@ -71,9 +71,10 @@ Formato: contexto → decisão → alternativas → consequências. Prazo total:
 | Componente | Versão |
 | --- | --- |
 | ThingsBoard (`thingsboard/tb-node`) | 4.3.1.9 |
+| Helm | 3.22.2 |
 | Terraform / provider google | ≥ 1.11 / ~> 7.0 (lock file versionado) |
-| kube-prometheus-stack | _(preencher com `helm list -A`)_ |
-| Loki (grafana-community) | _(preencher)_ |
-| Alloy | _(preencher)_ |
-| prometheus-postgres-exporter | _(preencher)_ |
-| prometheus-blackbox-exporter | _(preencher)_ |
+| kube-prometheus-stack | 96.4.0 (operator v0.95.2) |
+| Loki (grafana-community) | 22.1.1 (Loki 3.7.11) |
+| Alloy | 1.17.0 (Alloy v1.23.0) |
+| prometheus-postgres-exporter | 8.4.0 (v0.21.1) |
+| prometheus-blackbox-exporter | 12.1.1 (v0.30.0) |

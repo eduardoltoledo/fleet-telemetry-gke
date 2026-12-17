@@ -20,11 +20,11 @@ export SIM_IMAGE="${SIM_IMAGE:-ghcr.io/${GH_OWNER}/fleet-simulator:latest}"
 
 # Versões dos charts: vazio = mais recente. Depois do 1º install, fixe aqui o que
 # `helm list -A` mostrar e registre em docs/decisions.md.
-export KPS_VERSION="${KPS_VERSION:-}"
-export LOKI_VERSION="${LOKI_VERSION:-}"
-export ALLOY_VERSION="${ALLOY_VERSION:-}"
-export PGEXP_VERSION="${PGEXP_VERSION:-}"
-export BLACKBOX_VERSION="${BLACKBOX_VERSION:-}"
+export KPS_VERSION="${KPS_VERSION:-96.4.0}"
+export LOKI_VERSION="${LOKI_VERSION:-22.1.1}"
+export ALLOY_VERSION="${ALLOY_VERSION:-1.17.0}"
+export PGEXP_VERSION="${PGEXP_VERSION:-8.4.0}"
+export BLACKBOX_VERSION="${BLACKBOX_VERSION:-12.1.1}"
 
 if [[ -z "${PROJECT_ID}" ]]; then
   echo "Defina o projeto: gcloud config set project <ID>" >&2
