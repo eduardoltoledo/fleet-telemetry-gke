@@ -1,6 +1,6 @@
 # Configuração de negócio no ThingsBoard
 
-Os devices são criados por `simulator/provision.py` (perfil "Caminhao fora de estrada", `inactivityTimeout` de 60 s). Regras e dashboard foram montados na instância e exportados para esta pasta.
+Montei regras e dashboard na instância e exportei para esta pasta. O `simulator/provision.py` (chamado pelo `scripts/60-simulator.sh`) cria os devices (perfil "Caminhao fora de estrada", `inactivityTimeout` de 60 s), aplica as regras no perfil e importa o dashboard, então um ambiente novo sobe igual. O `simulator/test_provision.py` confere no CI se cada regra usa uma chave que o simulador realmente envia.
 
 No ThingsBoard 4.3 as regras de alarme não ficam mais dentro do perfil do device: são *calculated fields* do tipo `ALARM` vinculados ao perfil. Por isso o `device-profile.json` sai com `alarms: null` e as regras ficam em `calculated-fields.json`.
 
@@ -40,4 +40,4 @@ Acesso de avaliação: usuário do customer "Avaliacao", com os 20 devices e o d
 - `calculated-fields.json`: as quatro regras acima
 - `dashboard-frota.json`: dashboard (importável em Dashboards > Importar)
 
-Para importar as regras em outra instância: crie o perfil, depois `POST /api/calculatedField` para cada item de `calculated-fields.json`, acrescentando `"entityId": {"entityType": "DEVICE_PROFILE", "id": "<id do perfil>"}`.
+O usuário de avaliação (customer "Avaliacao") é criado à mão e não está no script, porque carrega e-mail e senha.

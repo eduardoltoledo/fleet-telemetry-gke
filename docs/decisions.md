@@ -6,6 +6,8 @@ Registro curto do que escolhi, por quê e o que ficou de fora. O prazo era de do
 
 **ThingsBoard CE 4.3.1.9 em modo monolito.** É a linha LTS atual e o problema (telemetria de equipamento, alarme e dashboard) é o mesmo de uma operação de mina. O monolito com fila em memória sobe em um pod; a versão em microserviços com Kafka custaria horas de setup sem mudar o que eu queria mostrar. O preço: uma réplica só, e um restart perde o que estava na fila. O plano B era o Traccar (rastreamento GPS), que não foi preciso.
 
+**Regras de negócio como calculated fields.** No ThingsBoard 4.3 os alarmes saíram do perfil do device e viraram calculated fields do tipo ALARM. Uso três (superaquecimento, combustível, sem sinal) e um SCRIPT que calcula a perda de combustível em 2 min. Ficam exportadas em `thingsboard/` e o `provision.py` aplica de novo num ambiente zerado, com teste no CI conferindo que cada regra usa uma chave que o simulador envia. A regra de combustível começou ingênua (primeira menos última leitura da janela) e deu alarme falso quando o simulador reiniciou; a versão atual soma só quedas pequenas entre leituras seguidas.
+
 **Simulador próprio em Python.** Eu precisava de dados que contassem uma história (ciclo de carga, falhas em horário conhecido) e de uma medida de ponta a ponta: o simulador expõe quanto publicou e o ThingsBoard quanto processou.
 
 ## Infraestrutura

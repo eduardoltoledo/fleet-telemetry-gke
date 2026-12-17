@@ -9,6 +9,8 @@ Os controles por camada estão no [README](../README.md#5-segurança). Aqui fica
 | 443 e 80 | internet | LB → `tb-node:8080` | TLS 1.2+, 80 redireciona, Cloud Armor, login do ThingsBoard |
 | 443 | IPs autorizados | control plane do GKE | authorized networks + IAM |
 
+Na UI, o avaliador usa um usuário de customer com os 20 caminhões e o dashboard atribuídos: vê e reconhece alarmes, mas não altera perfis, regras nem dashboards.
+
 Nós, Cloud SQL, MQTT, Grafana e Prometheus não têm acesso público. Grafana e Prometheus são acessados por `kubectl port-forward`.
 
 ## Testes feitos na borda
@@ -34,6 +36,7 @@ Nós, Cloud SQL, MQTT, Grafana e Prometheus não têm acesso público. Grafana e
 | pg-exporter usando o usuário da aplicação | Prazo | Usuário só com `pg_monitor` |
 | Grafana e Prometheus sem SSO | Não estão expostos | IAP ou OIDC com MFA |
 | `monitoring` em Pod Security `privileged` | node-exporter precisa do host | Namespace só para o node-exporter |
+| Login do ThingsBoard sem segundo fator | Cloud Armor limita a 10 tentativas por minuto por IP; contas são poucas e com senha forte | Habilitar 2FA do ThingsBoard ou SSO com MFA |
 | Endpoint do control plane público (restrito por IP) | Sem bastion no prazo | Endpoint privado + IAP |
 | DNS liberado na porta 53 para qualquer destino | Restringir ao kube-dns quebrou a resolução no Dataplane V2 | Investigar o seletor correto ou usar FQDN network policy |
 

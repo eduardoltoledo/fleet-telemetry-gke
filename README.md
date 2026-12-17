@@ -92,11 +92,11 @@ Cada alerta aponta para o [runbook](docs/runbook.md). O dashboard da plataforma 
 | Camada | O que fiz |
 | --- | --- |
 | Rede | Nós sem IP público, control plane só para IPs autorizados, Cloud SQL sem IP público, NAT só de saída |
-| Borda | Só a 443 aberta (80 redireciona), certificado gerenciado, TLS 1.2+, HSTS, Cloud Armor bloqueando `/actuator` (testei variações de maiúscula, encoding e `../`), MQTT não exposto |
+| Borda | Só a 443 aberta (80 redireciona), certificado gerenciado, TLS 1.2+, HSTS, Cloud Armor bloqueando `/actuator` (testei variações de maiúscula, encoding e `../`) e limitando o login a 10 tentativas por minuto por IP, MQTT não exposto |
 | Dentro do cluster | NetworkPolicy com bloqueio por padrão no namespace da aplicação e liberações explícitas |
 | Identidade | SA dos nós com 4 papéis mínimos, Workload Identity, nenhuma chave JSON |
 | Segredos | Senha do banco gerada no Secret Manager e passada ao Terraform como write-only (não vai para o state); nada no git |
-| Aplicação | Instalada sem dados de demo; senha do sysadmin trocada antes de publicar |
+| Aplicação | Instalada sem dados de demo; senha do sysadmin trocada antes de publicar; avaliador entra como usuário de customer, sem permissão de alterar regras ou dashboards |
 | Pods | Pod Security `restricted`, não-root, `drop ALL`, seccomp, rootfs somente leitura, requests e limits |
 | Banco | TLS obrigatório no Cloud SQL, JDBC com `sslmode=require` |
 | CI | Trivy em Terraform, manifests renderizados e imagens; gitleaks no histórico; Actions fixadas por SHA |
@@ -116,7 +116,7 @@ scripts/30-thingsboard.sh         # schema + tb-node; depois troque a senha do s
 scripts/40-observability.sh       # Prometheus, Grafana, Loki, Alloy, exporters, alertas
 scripts/50-edge.sh                # HTTPS público
 scripts/55-image.sh               # imagem do simulador (Cloud Build)
-scripts/60-simulator.sh           # 20 caminhões
+scripts/60-simulator.sh           # 20 caminhões, regras de alarme e dashboard do ThingsBoard
 scripts/90-destroy.sh             # derruba tudo e lista sobras
 ```
 

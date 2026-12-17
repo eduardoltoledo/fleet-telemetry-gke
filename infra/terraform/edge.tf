@@ -3,8 +3,8 @@ resource "google_compute_global_address" "tb" {
   name = "${var.prefix}-tb-ip"
 }
 
-# Cloud Armor: bloqueia o Spring Actuator na borda. O endpoint /actuator/prometheus
-# do ThingsBoard não exige autenticação e fica na mesma porta 8080 da UI.
+# Cloud Armor: bloqueia o Spring Actuator na borda (o /actuator/prometheus do ThingsBoard
+# não exige autenticação e fica na mesma porta 8080 da UI) e limita tentativas de login.
 resource "google_compute_security_policy" "tb" {
   name        = "${var.prefix}-tb-armor"
   description = "Borda do ThingsBoard"
@@ -16,6 +16,27 @@ resource "google_compute_security_policy" "tb" {
     match {
       expr {
         expression = "request.path.lower().urlDecode().startsWith('/actuator')"
+      }
+    }
+  }
+
+  # Força bruta no login: acima de 10 tentativas por minuto do mesmo IP, responde 429.
+  rule {
+    action      = "throttle"
+    priority    = 1100
+    description = "Limita tentativas de login por IP"
+    match {
+      expr {
+        expression = "request.path.lower().urlDecode() == '/api/auth/login'"
+      }
+    }
+    rate_limit_options {
+      conform_action = "allow"
+      exceed_action  = "deny(429)"
+      enforce_on_key = "IP"
+      rate_limit_threshold {
+        count        = 10
+        interval_sec = 60
       }
     }
   }

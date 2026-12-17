@@ -42,7 +42,8 @@ O ThingsBoard está processando menos do que o simulador publica (perda ou atras
 
 ## RuleEngineFailures
 O rule engine do ThingsBoard está falhando mensagens.
-- No Loki: `{app="tb-node"} |= "RuleEngine"`; confira as regras do device profile.
+- No Loki: `{app="tb-node"} |= "RuleEngine"`.
+- Regras de alarme ficam como calculated fields do perfil "Caminhao fora de estrada"; o evento de debug de cada uma (`GET /api/calculatedField/{id}/debug`) mostra o erro do script. Foi assim que achei um erro de tipo no script de combustível.
 
 ## JvmHeapHigh
 Heap acima de 85% por 10 min.
