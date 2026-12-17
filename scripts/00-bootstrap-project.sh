@@ -8,7 +8,8 @@ source scripts/env.sh
 log "Habilitando APIs"
 gcloud services enable \
   container.googleapis.com compute.googleapis.com sqladmin.googleapis.com \
-  servicenetworking.googleapis.com secretmanager.googleapis.com
+  servicenetworking.googleapis.com secretmanager.googleapis.com \
+  cloudresourcemanager.googleapis.com iam.googleapis.com
 
 log "Bucket do state: gs://${STATE_BUCKET}"
 if ! gcloud storage buckets describe "gs://${STATE_BUCKET}" >/dev/null 2>&1; then
