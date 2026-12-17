@@ -18,15 +18,10 @@ metadata:
 spec:
   podSelector: {}
   policyTypes: [Egress]
+  # Porta 53 para qualquer destino: no GKE (Dataplane V2) o seletor só pelos pods kube-dns
+  # bloqueou a resolução na prática (testado). Restrito à porta 53.
   egress:
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: kube-system
-          podSelector:
-            matchLabels:
-              k8s-app: kube-dns
-      ports:
+    - ports:
         - { protocol: UDP, port: 53 }
         - { protocol: TCP, port: 53 }
 ---
